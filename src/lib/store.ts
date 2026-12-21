@@ -1,0 +1,214 @@
+import { kv } from '@/lib/kv';
+import { useMemo } from 'react';
+import { create } from 'zustand';
+
+import { EXERCISES } from '@/data/exercises';
+import { makeDemoWorkouts } from '@/lib/demo';
+import type { BodyWeight, Exercise, ExPref, Muscle, Routine, SetEntry, WeekGoal, Workout, WorkoutExercise } from '@/lib/types';
+
+const KEY = 'gymlog-v1';
+
+export interface Settings {
+  restEnabled: boolean;
+  restSeconds: number;
+  restFixed?: boolean; // true = restSeconds for every exercise; else each exercise's own default
+  restSound: boolean; // chime when the rest is over
+  autoOrder: boolean; // on finishing, sort the exercises by when they were really done
+  demo: boolean; // show demo data instead of personal history (demo is never persisted)
+  bodyweight?: number; // kg, for strength ranks
+  sex?: 'hombre' | 'mujer';
+  name?: string;
+  onboarded?: boolean;
+  tutorialDone?: boolean;
+  expert?: boolean; // Modo experto: machine setup notes and future advanced features
+}
+
+export interface Data {
+  workouts: Workout[];
+  routines: Routine[];
+  customExercises: Exercise[];
+  favorites: string[];
+  weekNotes: Record<string, string>; // key: weekStart ms
+  weekGoals: Record<string, WeekGoal>; // key: weekStart ms
+  exPrefs: Record<string, ExPref>; // key: exerciseId
+  bodyweights: BodyWeight[]; // oldest first
+  settings: Settings;
+}
+
+const EMPTY: Data = {
+  workouts: [],
+  routines: [],
+  customExercises: [],
+  favorites: [],
+  weekNotes: {},
+  weekGoals: {},
+  exPrefs: {},
+  bodyweights: [],
+  settings: { restEnabled: true, restSeconds: 180, restSound: true, autoOrder: true, demo: false },
+};
+
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+function load(): Data {
+  try {
+    const raw = kv.get(KEY);
+    if (!raw) return EMPTY;
+    const d = JSON.parse(raw);
+    return { ...EMPTY, ...d, settings: { ...EMPTY.settings, ...d.settings } };
+  } catch {
+    return EMPTY;
+  }
+}
+
+/** Validates a backup before it replaces the personal history. Throws with a readable message. */
+export function parseBackup(text: string): Data {
+  let d: any;
+  try {
+    d = JSON.parse(text);
+  } catch {
+    throw new Error('El archivo no es un JSON válido.');
+  }
+  if (d?.app !== 'gymlog' || !d.data) throw new Error('El archivo no es una copia de seguridad de esta app.');
+  const data = d.data;
+  for (const k of ['workouts', 'routines', 'customExercises', 'favorites'] as const) {
+    if (!Array.isArray(data[k])) throw new Error(`Copia dañada: falta «${k}».`);
+  }
+  const okEntry = (e: any) => typeof e?.id === 'string' && typeof e.exerciseId === 'string' && Array.isArray(e.sets) && e.sets.every((s: any) => typeof s?.id === 'string');
+  const okWorkout = (w: any) => typeof w?.id === 'string' && typeof w.name === 'string' && Number.isFinite(w.startedAt) && Array.isArray(w.exercises) && w.exercises.every(okEntry);
+  const okRoutine = (r: any) => typeof r?.id === 'string' && typeof r.name === 'string' && Array.isArray(r.days) && r.days.every((d: any) => typeof d?.id === 'string' && Array.isArray(d.exercises));
+  const okExercise = (e: any) => typeof e?.id === 'string' && typeof e.name === 'string' && Array.isArray(e.muscles);
+  if (!data.workouts.every(okWorkout)) throw new Error('Copia dañada: entrenamiento con formato incorrecto.');
+  if (!data.routines.every(okRoutine)) throw new Error('Copia dañada: rutina con formato incorrecto.');
+  if (!data.customExercises.every(okExercise)) throw new Error('Copia dañada: ejercicio propio con formato incorrecto.');
+  // Keep only declared fields, so a backup can't smuggle unknown state in.
+  return {
+    workouts: data.workouts.filter((w: Workout) => !w.demo),
+    routines: data.routines,
+    customExercises: data.customExercises.map((e: Exercise) => ({ ...e, en: typeof e.en === 'string' ? e.en : '' })),
+    favorites: data.favorites.filter((f: unknown) => typeof f === 'string'),
+    weekNotes: data.weekNotes && typeof data.weekNotes === 'object' ? data.weekNotes : {},
+    weekGoals: Object.fromEntries(
+      Object.entries(data.weekGoals && typeof data.weekGoals === 'object' ? data.weekGoals : {}).filter(
+        ([, g]: [string, any]) => ['musculo', 'fuerza', 'mantener'].includes(g?.focus) && Number.isFinite(g.days),
+      ),
+    ) as Record<string, WeekGoal>,
+    exPrefs: data.exPrefs && typeof data.exPrefs === 'object' && !Array.isArray(data.exPrefs) ? data.exPrefs : {},
+    bodyweights: Array.isArray(data.bodyweights) ? data.bodyweights.filter((b: any) => Number.isFinite(b?.t) && Number.isFinite(b?.kg) && b.kg > 0) : [],
+    settings: { ...EMPTY.settings, ...data.settings, demo: false, onboarded: true, tutorialDone: true }, // restoring means you already use the app
+  };
+}
+
+type Fn<T> = (w: T) => T;
+
+interface Actions {
+  set: (fn: Fn<Data>) => void;
+  updateWorkout: (id: string, fn: Fn<Workout>) => void;
+  updateEntry: (workoutId: string, entryId: string, fn: Fn<WorkoutExercise>) => void;
+  updateSet: (workoutId: string, entryId: string, setId: string, patch: Partial<SetEntry>) => void;
+  updateRoutine: (id: string, fn: Fn<Routine>) => void;
+}
+
+export const useStore = create<Data & Actions>()((set, get) => ({
+  ...load(),
+  set: (fn) => set((s) => fn(s)),
+  updateWorkout: (id, fn) => set((s) => ({ workouts: s.workouts.map((w) => (w.id === id ? fn(w) : w)) })),
+  updateEntry: (wid, eid, fn) =>
+    get().updateWorkout(wid, (w) => ({ ...w, exercises: w.exercises.map((e) => (e.id === eid ? fn(e) : e)) })),
+  updateSet: (wid, eid, sid, patch) =>
+    get().updateEntry(wid, eid, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === sid ? { ...x, ...patch } : x)) })),
+  updateRoutine: (id, fn) => set((s) => ({ routines: s.routines.map((r) => (r.id === id ? fn(r) : r)) })),
+}));
+
+// Autosave: every change is written synchronously, so a killed app loses nothing.
+useStore.subscribe((s) => {
+  const { workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings } = s;
+  kv.set(KEY, JSON.stringify({ workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings }));
+});
+
+export function backupJson(): string {
+  const { workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings } = useStore.getState();
+  return JSON.stringify({ app: 'gymlog', version: 1, exportedAt: Date.now(), data: { workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings } }, null, 1);
+}
+
+// ---- selectors ----
+
+const DEMO = { hombre: makeDemoWorkouts(), mujer: makeDemoWorkouts(Date.now(), 0.55) };
+
+/** Workouts shown in the app: personal history, or demo data when demo mode is on. Never mixed. */
+export function useWorkouts(): Workout[] {
+  const demo = useStore((s) => s.settings.demo);
+  const workouts = useStore((s) => s.workouts);
+  const sex = useStore((s) => s.settings.sex);
+  return demo ? DEMO[sex ?? 'hombre'] : workouts;
+}
+
+export function useExerciseMap(): Record<string, Exercise> {
+  const custom = useStore((s) => s.customExercises);
+  return getExerciseMap(custom);
+}
+
+let cache: { custom: Exercise[]; map: Record<string, Exercise> } | undefined;
+export function getExerciseMap(custom = useStore.getState().customExercises) {
+  if (cache?.custom !== custom) {
+    const map: Record<string, Exercise> = {};
+    for (const e of EXERCISES) map[e.id] = e;
+    for (const e of custom) map[e.id] = e;
+    cache = { custom, map };
+  }
+  return cache.map;
+}
+
+export const exerciseName = (map: Record<string, Exercise>, id: string) => map[id]?.name ?? 'Ejercicio eliminado';
+
+// ---- workout helpers ----
+
+export function newEntry(exerciseId: string, planned?: WorkoutExercise['planned']): WorkoutExercise {
+  return { id: uid(), exerciseId, sets: [], planned };
+}
+
+/** Starts a session; returns its id. Only one session may be in progress. */
+export function startWorkout(name: string, exercises: WorkoutExercise[], routine?: { routineId: string; dayId: string }, muscles?: Muscle[]): string {
+  const s = useStore.getState();
+  const open = s.workouts.find((w) => !w.finishedAt);
+  if (open) return open.id;
+  const w: Workout = { id: uid(), name, startedAt: Date.now(), exercises, ...routine, muscles: muscles?.length ? muscles : undefined };
+  s.set((d) => ({ ...d, workouts: [w, ...d.workouts] }));
+  return w.id;
+}
+
+/** Profile for strength ranks; demo mode falls back to a sample 75 kg man so the showcase has something to show. */
+export function useProfile(): { bodyweight: number; sex: 'hombre' | 'mujer' } | undefined {
+  const bodyweight = useStore((s) => s.settings.bodyweight);
+  const sex = useStore((s) => s.settings.sex);
+  const demo = useStore((s) => s.settings.demo);
+  return useMemo(() => {
+    if (bodyweight && sex) return { bodyweight, sex };
+    return demo ? { bodyweight: sex === 'mujer' ? 60 : 75, sex: sex ?? 'hombre' } : undefined;
+  }, [bodyweight, sex, demo]);
+}
+
+/** Gendered wording: g('listo', 'lista'). Unknown sex falls back to the masculine form. */
+export function useG() {
+  const sex = useStore((s) => s.settings.sex);
+  return (m: string, f: string) => (sex === 'mujer' ? f : m);
+}
+
+// ---- per-exercise prefs & body weight ----
+
+export const setPref = (exerciseId: string, patch: Partial<ExPref>) =>
+  useStore.getState().set((d) => ({ ...d, exPrefs: { ...d.exPrefs, [exerciseId]: { ...d.exPrefs[exerciseId], ...patch } } }));
+
+/** Logs today's weight (one entry per day) and keeps settings.bodyweight = latest, which the ranks use. */
+export function addBodyweight(kg: number, t = Date.now()) {
+  const day = new Date(t).toDateString();
+  useStore.getState().set((d) => ({
+    ...d,
+    bodyweights: [...d.bodyweights.filter((b) => new Date(b.t).toDateString() !== day), { t, kg }].sort((a, b) => a.t - b.t),
+    settings: { ...d.settings, bodyweight: kg },
+  }));
+}
+
+/** Admin: wipes history, goals, notes, weights and per-exercise prefs. Keeps routines, own exercises, favourites and profile. */
+export function wipeData() {
+  useStore.getState().set((d) => ({ ...d, workouts: [], weekNotes: {}, weekGoals: {}, exPrefs: {}, bodyweights: [], settings: { ...d.settings, demo: false } }));
+}

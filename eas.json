@@ -1,0 +1,35 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "sideload": {
+      "ios": {
+        "withoutCredentials": true,
+        "config": "ios-sideload.yml"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "isla": {
+      "ios": {
+        "simulator": true,
+        "withoutCredentials": true,
+        "config": "ios-isla.yml"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

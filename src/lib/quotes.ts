@@ -1,0 +1,46 @@
+// Gym-culture one-liners. Short on purpose: they flash on screen, they are not essays.
+export const ENTRY_QUOTES = [
+  'No risk, no win.',
+  'Light weight, baby.',
+  'Everybody wanna be a bodybuilder, but don’t nobody wanna lift no heavy-ass weight.',
+  'Ego fuera, técnica dentro.',
+  'El hierro no miente.',
+  'Hoy no se negocia.',
+  'Una rep más. Siempre una más.',
+  'Lo difícil es venir. Ya estás aquí.',
+  'Disciplina > motivación.',
+  'Sin excusas, con cargas.',
+  'Comer, entrenar, dormir, repetir.',
+  'El peso no sabe qué día has tenido.',
+  'Stay hard.',
+  'Who’s gonna carry the boats?',
+  'Pain is temporary, pride is forever.',
+  'Ain’t nothin’ but a peanut.',
+  'Yeah buddy!',
+  'Mentalidad de bestia, técnica de cirujano.',
+  'Las agujetas son el recibo.',
+  'Progresión o nada.',
+  'Si fuera fácil, lo haría todo el mundo.',
+  'Bulking en el alma.',
+  'El que no se cansa, no crece.',
+  'Pon el móvil en la mesa. Coge la barra.',
+];
+
+export const FINISH_QUOTES = [
+  'Hecho. El hierro ha hablado.',
+  'Otro ladrillo en la pared.',
+  'Hoy has ganado al de ayer.',
+  'Sesión en el bolsillo. A comer.',
+  'Light weight, baby. ¡Yeah buddy!',
+  'Lo que hoy cuesta, mañana pesa menos.',
+  'Esto no se ve hoy. Se ve en 6 meses.',
+  'Duerme como un oso, crece como un toro.',
+  'No risk, no win. Hoy arriesgaste.',
+  'Una sesión más que tu excusa.',
+  'Proteína y sofá: te lo has ganado.',
+  'El pump se va, el progreso se queda.',
+  'Constancia > intensidad. Hoy tuviste las dos.',
+  'Stay hard. Mañana más.',
+];
+
+export const pick = <T,>(list: T[], seed = Date.now()) => list[Math.abs(Math.floor(seed)) % list.length];

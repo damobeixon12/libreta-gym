@@ -1,0 +1,51 @@
+# Full run on an iPhone simulator: sign-up, number pad, a set, and the rest timer in the Dynamic Island.
+# Run in the cloud with: npx eas-cli@latest build -p ios --profile isla
+appId: com.libretagym.app
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil: { visible: "¿Cómo quieres que te llame\\?", timeout: 60000 }
+- tapOn: "Tu nombre o mote"
+- inputText: "Prueba"
+- tapOn: "Siguiente"
+- tapOn: ".*Hombre"
+- tapOn: "Siguiente"
+- extendedWaitUntil: { visible: ".*Listo", timeout: 10000 }
+- takeScreenshot: 01-teclado-con-tick
+- tapOn: ".*Listo"
+- assertNotVisible: ".*Listo"
+- tapOn: "75 kg"
+- tapOn: "¡A entrenar!"
+- extendedWaitUntil: { visible: "Saltar tutorial", timeout: 20000 }
+- tapOn: "Saltar tutorial"
+- tapOn: ".*Empezar entrenamiento"
+- tapOn: "Empezar sin elegir"
+- tapOn: "Chill.*"
+- extendedWaitUntil: { visible: "Buscar:.*", timeout: 20000 }
+- tapOn: "Buscar:.*"
+- inputText: "curl maquina"
+- tapOn: ".*Curl de bíceps en máquina.*"
+- tapOn: "Añadir 1 ejercicio"
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: "Cambiar descanso de este ejercicio"
+- extendedWaitUntil: { visible: "1:00.*", timeout: 8000 }
+- tapOn: "1:00.*"
+- tapOn: { text: "kg", below: "SERIE" }
+- inputText: "20"
+- tapOn: { text: "reps", below: "SERIE" }
+- inputText: "12"
+- takeScreenshot: 02-serie-apuntada
+- tapOn: ".*Listo"
+- assertVisible: "1.º que haces|Es el ejercicio número 1 que haces hoy"
+- pressKey: Home
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 03-isla-contando
+- extendedWaitUntil: { visible: ".*Descanso hecho.*", timeout: 75000, optional: true }
+- takeScreenshot: 04-isla-fin-con-aviso
+- waitForAnimationToEnd: { timeout: 9000 }
+- takeScreenshot: 05-isla-fin
+- pressKey: Lock
+- pressKey: Lock
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 06-pantalla-bloqueada

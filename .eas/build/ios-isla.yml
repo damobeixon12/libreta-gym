@@ -1,0 +1,45 @@
+# Builds for the simulator and runs tests/isla.maestro.yml; the screenshots come back as build artifacts.
+build:
+  name: Prueba de la isla en simulador
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/prebuild
+    - run:
+        name: Install pods
+        working_directory: ./ios
+        command: pod install
+    - run:
+        name: Build for simulator
+        working_directory: ./ios
+        command: |
+          set -eo pipefail
+          WS=$(ls -d *.xcworkspace)
+          xcodebuild -workspace "$WS" -scheme "${WS%.xcworkspace}" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGN_IDENTITY="-" build > xcodebuild.log 2>&1 \
+            || { grep -E "error:|BUILD FAILED" xcodebuild.log | head -40; tail -60 xcodebuild.log; exit 1; }
+          ls build/Build/Products/Release-iphonesimulator/*.app/PlugIns
+    - eas/install_maestro
+    - run:
+        name: Run on an iPhone with Dynamic Island
+        command: |
+          mkdir -p shots
+          xcrun simctl list devices available | grep -E "iPhone .* Pro" | head
+          ID=$(xcrun simctl list devices available | grep -E "iPhone .* Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" ios/build/Build/Products/Release-iphonesimulator/*.app
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
+          CODE=0
+          (cd shots && "$HOME/.maestro/bin/maestro" test ../tests/isla.maestro.yml > maestro.log 2>&1) || CODE=$?
+          xcrun simctl io "$ID" screenshot shots/99-final.png || true
+          xcrun simctl spawn "$ID" log show --last 6m --info --predicate 'process == "LibretaGym" OR process == "RestIslandWidget" OR eventMessage CONTAINS "RestIsland"' > shots/app.log 2>/dev/null || true
+          cp -R "$HOME/.maestro/tests" shots/maestro || true
+          cat shots/maestro.log
+          exit $CODE
+    - eas/upload_artifact:
+        name: Upload screenshots
+        if: ${ always() }
+        inputs:
+          type: build-artifact
+          path: shots

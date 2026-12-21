@@ -1,0 +1,36 @@
+# Unsigned .ipa for sideloading (SideStore signs it on the phone). Needs no Apple Developer account.
+build:
+  name: iOS sin firmar (SideStore)
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - eas/prebuild
+    - run:
+        name: Install pods
+        working_directory: ./ios
+        command: pod install
+    - run:
+        name: Build unsigned app
+        working_directory: ./ios
+        command: |
+          set -eo pipefail
+          WS=$(ls -d *.xcworkspace)
+          xcodebuild -workspace "$WS" -scheme "${WS%.xcworkspace}" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > xcodebuild.log 2>&1 \
+            || { grep -E "error:|BUILD FAILED" xcodebuild.log | head -40; tail -60 xcodebuild.log; exit 1; }
+    - run:
+        name: Package ipa
+        working_directory: ./ios
+        command: |
+          set -eo pipefail
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          test -f Payload/*.app/main.jsbundle
+          zip -qry LibretaGym.ipa Payload
+          ls -la LibretaGym.ipa
+    - eas/upload_artifact:
+        name: Upload ipa
+        inputs:
+          type: application-archive
+          path: ios/LibretaGym.ipa
