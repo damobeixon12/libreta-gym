@@ -26,3 +26,14 @@ export const isoDate = (ms: number) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
+
+/** New start and end of a finished session after moving its day or time, or setting its length. Never in the future. */
+export function moveSession(w: { startedAt: number; finishedAt?: number }, p: { days?: number; hour?: number; minute?: number; minutes?: number }, now = Date.now()) {
+  const d = new Date(w.startedAt);
+  if (p.days) d.setDate(d.getDate() + p.days);
+  if (p.hour !== undefined) d.setHours(p.hour);
+  if (p.minute !== undefined) d.setMinutes(p.minute);
+  const length = p.minutes !== undefined ? p.minutes * 60000 : (w.finishedAt ?? w.startedAt) - w.startedAt;
+  const startedAt = d.getTime() > now ? w.startedAt : d.getTime();
+  return { startedAt, finishedAt: startedAt + length };
+}

@@ -1,8 +1,9 @@
-import { kv } from '@/lib/kv';
+import { copies, kv } from '@/lib/kv';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 
 import { EXERCISES } from '@/data/exercises';
+import { isoDate } from '@/lib/dates';
 import { makeDemoWorkouts } from '@/lib/demo';
 import type { BodyWeight, Exercise, ExPref, Muscle, Routine, SetEntry, WeekGoal, Workout, WorkoutExercise } from '@/lib/types';
 
@@ -47,15 +48,42 @@ const EMPTY: Data = {
   settings: { restEnabled: true, restSeconds: 180, restSound: true, autoOrder: true, demo: false },
 };
 
+/** Puts back what was just removed from a list, where it was. */
+export const insertAt = <T,>(a: T[], i: number, x: T) => [...a.slice(0, i), x, ...a.slice(i)];
+
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+const COPY = /^copia-\d{4}-\d{2}-\d{2}\.json$/;
+const KEEP = 7;
+
+/** Automatic copies, newest first. */
+export const copyNames = () => copies.names().filter((n) => COPY.test(n)).sort().reverse();
+export const readCopy = (name: string) => parseBackup(copies.read(name));
+
+/** Set when the saved data could not be read at launch: what the user must be told. */
+export let loadProblem: string | undefined;
+
 function load(): Data {
+  let raw: string | null = null;
   try {
-    const raw = kv.get(KEY);
+    raw = kv.get(KEY);
     if (!raw) return EMPTY;
     const d = JSON.parse(raw);
+    if (!Array.isArray(d?.workouts)) throw new Error('sin entrenamientos');
     return { ...EMPTY, ...d, settings: { ...EMPTY.settings, ...d.settings } };
   } catch {
+    // The next change overwrites the saved data, so keep what could not be read before going on.
+    try {
+      if (raw) copies.write(`danado-${Date.now()}.json`, raw);
+      for (const name of copyNames()) {
+        try {
+          const d = readCopy(name);
+          loadProblem = `Tus datos guardados estaban dañados. He recuperado la copia automática del ${name.slice(6, 16).split('-').reverse().join('/')}.`;
+          return d;
+        } catch {} // damaged too: try the one before
+      }
+    } catch {}
+    loadProblem = 'No he podido leer tus datos guardados y no hay ninguna copia automática. Si tienes una copia de seguridad, restáurala en Ajustes.';
     return EMPTY;
   }
 }
@@ -119,14 +147,33 @@ export const useStore = create<Data & Actions>()((set, get) => ({
   updateRoutine: (id, fn) => set((s) => ({ routines: s.routines.map((r) => (r.id === id ? fn(r) : r)) })),
 }));
 
+let copiedOn = '';
+/** One automatic copy per day, the last KEEP days. Never throws: a full disk must not stop the logging. */
+export function saveCopy(s: Data = useStore.getState()) {
+  if (!s.workouts.length && !s.routines.length) return;
+  try {
+    copiedOn = isoDate(Date.now());
+    copies.write(`copia-${copiedOn}.json`, backupJson(s));
+    for (const old of copyNames().slice(KEEP)) copies.remove(old);
+  } catch {}
+}
+
 // Autosave: every change is written synchronously, so a killed app loses nothing.
-useStore.subscribe((s) => {
+useStore.subscribe((s, prev) => {
+  // First change of the day: copy the data as they were before it.
+  const today = isoDate(Date.now());
+  if (copiedOn !== today) {
+    copiedOn = today;
+    let done = false;
+    try { done = copies.names().includes(`copia-${today}.json`); } catch {}
+    if (!done) saveCopy(prev);
+  }
   const { workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings } = s;
   kv.set(KEY, JSON.stringify({ workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings }));
 });
 
-export function backupJson(): string {
-  const { workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings } = useStore.getState();
+export function backupJson(s: Data = useStore.getState()): string {
+  const { workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings } = s;
   return JSON.stringify({ app: 'gymlog', version: 1, exportedAt: Date.now(), data: { workouts, routines, customExercises, favorites, weekNotes, weekGoals, exPrefs, bodyweights, settings } }, null, 1);
 }
 
@@ -144,16 +191,19 @@ export function useWorkouts(): Workout[] {
 
 export function useExerciseMap(): Record<string, Exercise> {
   const custom = useStore((s) => s.customExercises);
-  return getExerciseMap(custom);
+  const prefs = useStore((s) => s.exPrefs);
+  return getExerciseMap(custom, prefs);
 }
 
-let cache: { custom: Exercise[]; map: Record<string, Exercise> } | undefined;
-export function getExerciseMap(custom = useStore.getState().customExercises) {
-  if (cache?.custom !== custom) {
+let cache: { custom: Exercise[]; prefs: Data['exPrefs']; map: Record<string, Exercise> } | undefined;
+/** Every exercise by id, with the user's way of entering the kg, so volume and ranks read them right. */
+export function getExerciseMap(custom = useStore.getState().customExercises, prefs = useStore.getState().exPrefs) {
+  if (cache?.custom !== custom || cache.prefs !== prefs) {
     const map: Record<string, Exercise> = {};
     for (const e of EXERCISES) map[e.id] = e;
     for (const e of custom) map[e.id] = e;
-    cache = { custom, map };
+    for (const [id, { load }] of Object.entries(prefs)) if (load && map[id]) map[id] = { ...map[id], load };
+    cache = { custom, prefs, map };
   }
   return cache.map;
 }
@@ -207,6 +257,11 @@ export function addBodyweight(kg: number, t = Date.now()) {
     settings: { ...d.settings, bodyweight: kg },
   }));
 }
+
+const isSim = (w: Workout) => w.id.startsWith('sim-');
+export const hasSim = (d: Data) => d.workouts.some(isSim) || d.bodyweights.some((b) => b.sim);
+/** Takes the simulated weeks out and leaves everything the user logged. */
+export const withoutSim = (d: Data): Data => ({ ...d, workouts: d.workouts.filter((w) => !isSim(w)), bodyweights: d.bodyweights.filter((b) => !b.sim) });
 
 /** Admin: wipes history, goals, notes, weights and per-exercise prefs. Keeps routines, own exercises, favourites and profile. */
 export function wipeData() {

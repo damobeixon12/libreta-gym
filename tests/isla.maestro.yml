@@ -49,3 +49,25 @@ appId: com.libretagym.app
 - pressKey: Lock
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: 06-pantalla-bloqueada
+# Relaunch from cold: the set is still there, and finishing leaves an automatic copy that can be restored.
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: "Ajustes y perfil", timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- scrollUntilVisible: { element: "Continuar.*", timeout: 30000, centerElement: true }
+- tapOn: "Continuar.*"
+- extendedWaitUntil: { visible: "Terminar", timeout: 10000 }
+- tapOn: "Terminar"
+- extendedWaitUntil: { visible: "EXIGENCIA", timeout: 15000 }
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: "Ajustes y perfil", timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- tapOn: "Ajustes y perfil"
+- scrollUntilVisible: { element: "Copias automáticas.*", timeout: 30000, centerElement: true }
+- tapOn: "Copias automáticas.*"
+- extendedWaitUntil: { visible: "Restaurar copia automática", timeout: 8000 }
+- takeScreenshot: 07-copias
+- tapOn: "(lun|mar|mié|jue|vie|sáb|dom) .*"
+- extendedWaitUntil: { visible: ".*contiene 1 entrenamientos.*", timeout: 8000 }
+- tapOn: "Restaurar"
+- extendedWaitUntil: { visible: "Copia restaurada", timeout: 8000 }
+- takeScreenshot: 08-copia-restaurada

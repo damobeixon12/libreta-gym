@@ -2,7 +2,7 @@
   "expo": {
     "name": "Libreta Gym",
     "slug": "libreta-gym",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "libretagym",
@@ -10,7 +10,7 @@
     "ios": {
       "bundleIdentifier": "com.libretagym.app",
       "supportsTablet": false,
-      "buildNumber": "5"
+      "buildNumber": "6"
     },
     "android": {
       "adaptiveIcon": {
@@ -21,7 +21,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.libretagym.app",
-      "versionCode": 5
+      "versionCode": 6
     },
     "web": {
       "output": "static",

@@ -12,7 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { MUSCLES } from '@/lib/labels';
 import { exerciseHistory, fmtNum, weekStart } from '@/lib/progress';
 import { useExerciseMap, useProfile, useWorkouts } from '@/lib/store';
-import { e1rm, exerciseRank, hypertrophyReport, nextRankText, setLoad, TIERS, type Profile, type RankInfo } from '@/lib/strength';
+import { e1rm, exerciseRank, hypertrophyReport, loadModeOf, nextRankText, setLoad, TIERS, type Profile, type RankInfo } from '@/lib/strength';
 import type { Exercise, Workout } from '@/lib/types';
 
 const pct = (n: number, d = 1) => `${n > 0 ? '+' : ''}${fmtNum(Math.round(n * 10 ** d) / 10 ** d)} %`;
@@ -148,7 +148,7 @@ export function useRanks() {
     for (const id of ids) {
       const ex = map[id];
       const info = ex && exerciseRank(workouts, ex, profile);
-      if (ex && info) out.push({ ex, info, hint: nextRankText(info, bestSet(workouts, ex, profile)) });
+      if (ex && info) out.push({ ex, info, hint: `${nextRankText(info, bestSet(workouts, ex, profile))}${info.next && loadModeOf(ex) === 'lado' ? ' (sumando los dos lados)' : ''}` });
     }
     return out.sort((a, b) => b.info.tier - a.info.tier || b.info.ratio - a.info.ratio);
   }, [workouts, map, profile]);

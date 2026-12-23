@@ -1,6 +1,6 @@
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { Alert, useColorScheme } from 'react-native';
 
 import { Intro, ToastHost } from '@/components/intro';
 
@@ -8,6 +8,7 @@ import { MenuHost } from '@/components/menu';
 import { Tutorial } from '@/components/tutorial';
 import { useTheme } from '@/hooks/use-theme';
 import { onNotificationTap } from '@/lib/notify';
+import { loadProblem } from '@/lib/store';
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -15,6 +16,7 @@ export default function RootLayout() {
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   // Tapping the post-workout recap opens that day's results.
   useEffect(() => onNotificationTap((d) => typeof d.wid === 'string' && router.push({ pathname: '/results/[id]', params: { id: d.wid } })), []);
+  useEffect(() => { if (loadProblem) Alert.alert('Problema con tus datos', loadProblem); }, []);
   return (
     <ThemeProvider value={{ ...base, colors: { ...base.colors, primary: c.accent, background: c.background, card: c.card } }}>
       <Stack screenOptions={{ headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false, headerStyle: { backgroundColor: c.background } }}>

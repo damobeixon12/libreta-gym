@@ -14,7 +14,7 @@ const dec = (n?: number) => (n === undefined ? '' : String(n).replace('.', ','))
 /** One row per set. ';' separator + decimal comma so Excel in Spanish opens it directly. */
 export function historyCsv(): string {
   const map = getExerciseMap();
-  const rows = [['fecha', 'hora', 'entrenamiento', 'ejercicio', 'ejercicio_en', 'serie', 'tipo', 'kg', 'reps', 'segundos', 'metros', 'completada', 'nota']];
+  const rows = [['fecha', 'hora', 'entrenamiento', 'ejercicio', 'ejercicio_en', 'serie', 'tipo', 'kg', 'reps', 'segundos', 'metros', 'completada', 'nota', 'rir', 'kg_izq', 'reps_izq']];
   const workouts = useStore.getState().workouts.filter((w) => !w.demo).sort((a, b) => a.startedAt - b.startedAt);
   for (const w of workouts) {
     const d = new Date(w.startedAt);
@@ -26,6 +26,7 @@ export function historyCsv(): string {
           map[e.exerciseId]?.name ?? e.exerciseId, map[e.exerciseId]?.en ?? '',
           s.warmup ? 'C' : String(++n), s.warmup ? 'calentamiento' : 'trabajo',
           dec(s.kg), dec(s.reps), dec(s.seconds), dec(s.meters), s.done ? 'sí' : 'no', s.note ?? '',
+          dec(s.rir), s.repsL === undefined ? '' : dec(s.kgL ?? s.kg), dec(s.repsL),
         ]);
       }
     }
@@ -37,7 +38,7 @@ async function share(name: string, content: string, mimeType: string) {
   const f = new File(Paths.cache, name);
   if (f.exists) f.delete();
   f.create();
-  f.write(content);
+  f.writeSync(content);
   await Sharing.shareAsync(f.uri, { mimeType, dialogTitle: name });
 }
 

@@ -38,7 +38,7 @@ export default function ExerciseScreen() {
   const ex = map[id];
   const mode = ex?.mode ?? 'weight_reps';
   const history = exerciseHistory(workouts, id);
-  const series = chartSeries(history, mode);
+  const series = chartSeries(history, mode, ex);
   const metrics = METRICS[mode];
   const [metric, setMetric] = useState(metrics[0]);
   const rank = useRanks().find((r) => r.ex.id === id);

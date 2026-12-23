@@ -158,27 +158,33 @@ function Onboarding() {
 }
 
 // ---- tiny toast ----
-let push: ((t: string) => void) | undefined;
-export const toast = (text: string) => push?.(text);
+let push: ((t: string, undo?: () => void) => void) | undefined;
+/** `undo`: shows «Deshacer» and stays longer. */
+export const toast = (text: string, undo?: () => void) => push?.(text, undo);
 
 export function ToastHost() {
   const c = useTheme();
-  const [msg, setMsg] = useState<{ t: string; k: number }>();
+  const [msg, setMsg] = useState<{ t: string; k: number; undo?: () => void }>();
   useEffect(() => {
-    push = (t) => setMsg({ t, k: Date.now() });
+    push = (t, undo) => setMsg({ t, k: Date.now(), undo });
     return () => { push = undefined; };
   }, []);
   useEffect(() => {
     if (!msg) return;
-    const t = setTimeout(() => setMsg(undefined), 1400);
+    const t = setTimeout(() => setMsg(undefined), msg.undo ? 6000 : 1400);
     return () => clearTimeout(t);
   }, [msg]);
   if (!msg) return null;
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 60, left: 0, right: 0, alignItems: 'center', zIndex: 20 }}>
+    <View pointerEvents={msg.undo ? 'box-none' : 'none'} style={{ position: 'absolute', top: 60, left: 16, right: 16, alignItems: 'center', zIndex: 20 }}>
       <Animated.View key={msg.k} entering={ZoomIn.springify().damping(12)} exiting={FadeOut.duration(250)} style={{ backgroundColor: c.success, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', gap: 8, alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 10, elevation: 6 }}>
         <Text style={{ color: '#fff', fontSize: 16, fontWeight: '900' }}>✓</Text>
-        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '800' }}>{msg.t}</Text>
+        <Text numberOfLines={1} style={{ color: '#fff', fontSize: 15, fontWeight: '800', flexShrink: 1 }}>{msg.t}</Text>
+        {msg.undo && (
+          <Pressable onPress={() => { msg.undo?.(); setMsg(undefined); }} hitSlop={12} accessibilityRole="button">
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '900', textDecorationLine: 'underline' }}>Deshacer</Text>
+          </Pressable>
+        )}
       </Animated.View>
     </View>
   );

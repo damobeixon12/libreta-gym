@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { EXERCISES } from '../src/data/exercises.ts';
 import {
   TIERS, e1rm, exerciseRank, hypertrophyReport, muscleRanks, nextRankText,
-  rankFromE1rm, setLoad, standardFor,
+  rankFromE1rm, setLoad, setVolume, standardFor,
 } from '../src/lib/strength.ts';
 
 const byId = Object.fromEntries(EXERCISES.map(exercise => [exercise.id, exercise]));
@@ -236,4 +236,26 @@ test('el informe incluye ejercicios sin estándar y normaliza cambios compensado
   close(crunchTrend.perWeekPct, 0);
   assert.ok(report.exercises.find(exercise => exercise.exerciseId === assistedPullup.id).perWeekPct > 0);
   assert.ok(report.exercises.find(exercise => exercise.exerciseId === pullup.id).perWeekPct > 0);
+});
+
+test('el volumen suma los dos lados, las dos mancuernas y el lado izquierdo', () => {
+  const press = byId['prensa-inclinada-a-45-grados'];
+  assert.equal(setVolume(set(50, 10), press), 1000);
+  assert.equal(setVolume(set(50, 10), { ...press, load: 'total' }), 500);
+  assert.equal(setVolume(set(20, 10), byId['press-banca-mancuernas']), 400);
+  assert.equal(setVolume(set(20, 10, { repsL: 8 }), byId['remo-mancuerna-a-una-mano']), 360);
+  assert.equal(setVolume(set(20, 10, { kgL: 18, repsL: 8 }), byId['remo-mancuerna-a-una-mano']), 344);
+  assert.equal(setVolume(set(10, 10, { repsL: 10 }), byId['sentadilla-bulgara-mancuernas']), 400);
+  assert.equal(setVolume(set(20, 10), byId['sentadilla-goblet-mancuerna']), 200);
+  assert.equal(setVolume(set(60, 10), bench), 600);
+});
+
+test('el rango usa el peso total en máquinas por lado y el peso por mano en mancuernas', () => {
+  const press = byId['prensa-inclinada-a-45-grados'];
+  const rank = (ex, kg) => exerciseRank([workout(now - day, [entry(ex, [set(kg, 10)])])], ex, profile, now).tier;
+  assert.equal(setLoad(set(60, 10), press, 75), 120);
+  assert.equal(rank(press, 60), rank({ ...press, load: 'total' }, 120));
+  assert.equal(TIERS[rank(press, 60)].name, 'Plata');
+  assert.equal(rank(incline, 30), rank({ ...incline, load: 'total' }, 60));
+  assert.equal(setLoad(set(30, 10), { ...byId['remo-mancuerna-a-una-mano'], load: 'total' }, 75), 30);
 });

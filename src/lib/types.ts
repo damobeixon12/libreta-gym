@@ -128,4 +128,5 @@ export interface ExPref {
 export interface BodyWeight {
   t: number; // ms epoch
   kg: number;
+  sim?: boolean; // made up by «Simular 4 semanas»
 }

@@ -1,14 +1,12 @@
 import { EXERCISES } from '../data/exercises';
 import { fmtNum } from './progress';
 import { norm } from './search';
-import { e1rm, rankFromE1rm } from './strength';
+import { e1rm, loadModeOf, rankFromE1rm } from './strength';
 import type {
   BodyWeight, Exercise, ExPref, LoadMode, Mood, Routine, RoutineDay, SetEntry, Workout, WorkoutExercise,
 } from './types';
 
-export function loadModeOf(ex: Exercise | undefined, pref?: ExPref): LoadMode {
-  return pref?.load ?? ex?.load ?? (ex?.equipment === 'mancuernas' ? 'mano' : 'total');
-}
+export { loadModeOf };
 
 export function loadLabel(mode: LoadMode): string {
   return mode === 'total' ? 'kg' : `kg/${mode}`;

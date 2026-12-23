@@ -1,6 +1,6 @@
 import { exerciseHistory, fmtNum } from './progress';
 import { realOrder } from './training';
-import { e1rm, LANDMARKS, setLoad, standardFor } from './strength';
+import { e1rm, LANDMARKS, setLoad, setVolume, standardFor } from './strength';
 import type { Profile } from './strength';
 import type { Exercise, Muscle, SetEntry, WeekGoal, Workout } from './types';
 
@@ -86,8 +86,8 @@ function effort(sets: SetEntry[]) {
   return { effectiveSets, failureSets, closeSets, logged, avgRir: logged ? rirTotal / logged : undefined };
 }
 
-function volume(sets: SetEntry[]): number {
-  return sets.reduce((sum, set) => sum + (set.kg ?? 0) * (set.reps ?? 0), 0);
+function volume(sets: SetEntry[], exercise: Exercise): number {
+  return sets.reduce((sum, set) => sum + setVolume(set, exercise), 0);
 }
 
 function bestEstimate(sets: SetEntry[], exercise: Exercise, bodyweight: number): number {
@@ -167,12 +167,12 @@ export function sessionResult(w: Workout, all: Workout[], exercisesById: Record<
         : `${exercise.name}: hoy más fresco, con ${formatSets(now)} de ${muscle} antes (la última vez, ${then}). Parte de la mejora puede venir de ahí.`);
     }
     if (exercise.mode === 'weight_reps') {
-      const currentVolume = volume(work);
+      const currentVolume = volume(work, exercise);
       volumeKg += currentVolume;
       const last = history[0];
       if (last) {
         comparableVolume += currentVolume;
-        priorVolume += volume(last.entry.sets.filter(counts));
+        priorVolume += volume(last.entry.sets.filter(counts), exercise);
       }
     }
 

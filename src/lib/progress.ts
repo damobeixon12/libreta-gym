@@ -1,3 +1,4 @@
+import { setVolume } from './strength';
 import type { Exercise, Muscle, SetEntry, TrackMode, Workout, WorkoutExercise } from './types';
 
 export interface HistoryItem { workout: Workout; entry: WorkoutExercise }
@@ -55,6 +56,10 @@ function clockTime(seconds: number): string {
 }
 
 export function formatSet(s: SetEntry, mode: TrackMode): string {
+  if (s.repsL !== undefined) {
+    const kg = s.kgL !== undefined && s.kgL !== s.kg ? `${fmtNum(s.kgL)}×` : '';
+    return `${formatSet({ ...s, repsL: undefined }, mode)} · I ${kg}${s.repsL}`;
+  }
   switch (mode) {
     case 'weight_reps':
     case 'bodyweight':
@@ -93,6 +98,7 @@ export function summarizeSets(sets: SetEntry[], mode: TrackMode): string {
 
   const count = workSets.length === 1 ? '1 serie' : `${workSets.length} series`;
   const formatted = formatSet(first, mode);
+  if (workSets.some(set => set.repsL !== undefined)) return `${count}: ${workSets.map(set => formatSet(set, mode)).join(', ')}`;
   if (!workSets.every(set => formatSet(set, mode) === formatted)) {
     return `${count}: ${workSets.map(set => compactSet(set, mode)).join(', ')}`;
   }
@@ -140,15 +146,11 @@ export function lastPerformance(workouts: Workout[], exerciseId: string, current
   return exerciseHistory(previous, exerciseId)[0];
 }
 
-function setVolume(set: SetEntry): number {
-  return (set.kg ?? 0) * (set.reps ?? 0);
-}
-
 function maxRecorded(previous: number | undefined, next: number): number {
   return Math.max(previous ?? -Infinity, next);
 }
 
-export function chartSeries(history: HistoryItem[], mode: TrackMode): ChartPoint[] {
+export function chartSeries(history: HistoryItem[], mode: TrackMode, ex?: Exercise): ChartPoint[] {
   const points: ChartPoint[] = [];
 
   for (const { workout, entry } of history) {
@@ -172,7 +174,7 @@ export function chartSeries(history: HistoryItem[], mode: TrackMode): ChartPoint
       if (set.reps !== undefined) point.bestReps = maxRecorded(point.bestReps, set.reps);
       if (set.seconds !== undefined) point.seconds = maxRecorded(point.seconds, set.seconds);
       if (set.meters !== undefined) point.meters = maxRecorded(point.meters, set.meters);
-      if (point.volume !== undefined) point.volume += setVolume(set);
+      if (point.volume !== undefined) point.volume += setVolume(set, ex);
     }
 
     points.push(point);
@@ -217,6 +219,16 @@ function compareReps(before: SetEntry, after: SetEntry, mode: TrackMode): string
   const harder = mode === 'assisted' ? !rose : rose;
   const tradeoff = harder !== (repDelta > 0) ? ' (no es comparable directamente)' : '';
   return `${change}; hiciste ${repChange(repDelta)}${tradeoff}`;
+}
+
+/** Sets logged per side: each side is compared with itself. */
+function compareSides(before: SetEntry, after: SetEntry, mode: TrackMode): string | undefined {
+  const right = compareReps(before, after, mode);
+  if (before.repsL === undefined || after.repsL === undefined) return right;
+  const leftOf = (set: SetEntry) => ({ ...set, kg: set.kgL ?? set.kg, reps: set.repsL });
+  const left = compareReps(leftOf(before), leftOf(after), mode);
+  if (left === right) return right;
+  return [left && `izquierda, ${left}`, right && `derecha, ${right}`].filter(Boolean).join('; ');
 }
 
 function compareTimeOrDistance(before: SetEntry, after: SetEntry, mode: 'duration' | 'distance'): string | undefined {
@@ -292,7 +304,7 @@ export function compareSessions(prev: SetEntry[], curr: SetEntry[], mode: TrackM
     const current = after[index]!;
     const detail = mode === 'duration' || mode === 'distance'
       ? compareTimeOrDistance(previous, current, mode)
-      : compareReps(previous, current, mode);
+      : compareSides(previous, current, mode);
 
     if (detail) {
       const loadChanged = mode !== 'reps' && mode !== 'distance' &&
@@ -306,7 +318,7 @@ export function compareSessions(prev: SetEntry[], curr: SetEntry[], mode: TrackM
     allEqual &&= hasComparableValue(previous, current, mode) && formatSet(previous, mode) === formatSet(current, mode);
 
     if (sameWeight) {
-      if (previous.kg !== sharedKg || current.kg !== sharedKg || previous.reps === undefined || current.reps === undefined) {
+      if (previous.repsL !== undefined || current.repsL !== undefined || previous.kg !== sharedKg || current.kg !== sharedKg || previous.reps === undefined || current.reps === undefined) {
         sameWeight = false;
       } else {
         const delta = current.reps - previous.reps;
@@ -350,7 +362,8 @@ export function weeklySummary(workouts: Workout[], exercisesById: Record<string,
 
   for (const workout of workoutGroup(workouts)) {
     if (workout.finishedAt === undefined || workout.startedAt < start || workout.startedAt >= end) continue;
-    summary.sessions++;
+    // A session finished without any work set is not a session.
+    if (workout.exercises.some(entry => entry.sets.some(counts))) summary.sessions++;
 
     for (const entry of workout.exercises) {
       const sets = entry.sets.filter(counts);
@@ -365,7 +378,7 @@ export function weeklySummary(workouts: Workout[], exercisesById: Record<string,
       }
 
       if (exercise?.mode === 'weight_reps') {
-        for (const set of sets) summary.volumeKg += setVolume(set);
+        for (const set of sets) summary.volumeKg += setVolume(set, exercise);
       }
     }
   }

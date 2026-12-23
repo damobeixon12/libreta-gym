@@ -6,7 +6,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { showMenu } from '@/components/menu';
 import { stopTimer } from '@/components/set-timer';
 import { exportBackup, exportCsv, pickBackup } from '@/lib/export';
-import { addBodyweight, getExerciseMap, useStore, wipeData } from '@/lib/store';
+import { fmtDate } from '@/lib/dates';
+import { addBodyweight, copyNames, getExerciseMap, hasSim, readCopy, saveCopy, useStore, wipeData, withoutSim, type Data } from '@/lib/store';
 import { simulateWeeks } from '@/lib/training';
 import type { Routine } from '@/lib/types';
 
@@ -19,16 +20,16 @@ export default function SettingsScreen() {
   const set = useStore((s) => s.set);
   const patch = (p: Partial<typeof settings>) => set((d) => ({ ...d, settings: { ...d.settings, ...p } }));
 
-  const restore = async () => {
+  const restore = async (pick: () => Data | undefined | Promise<Data | undefined>) => {
     try {
-      const data = await pickBackup();
+      const data = await pick();
       if (!data) return;
       Alert.alert(
         '¿Restaurar copia?',
         `La copia contiene ${data.workouts.length} entrenamientos y ${data.routines.length} rutinas. Sustituirá tus ${count} entrenamientos actuales. Haz antes una copia si quieres conservarlos.`,
         [
           { text: 'Cancelar', style: 'cancel' },
-          { text: 'Restaurar', style: 'destructive', onPress: () => { set(() => data); Alert.alert('Copia restaurada'); } },
+          { text: 'Restaurar', style: 'destructive', onPress: () => { stopTimer(); set(() => data); Alert.alert('Copia restaurada'); } },
         ],
       );
     } catch (e) {
@@ -36,27 +37,38 @@ export default function SettingsScreen() {
     }
   };
 
+  const autoCopies = () => {
+    const names = copyNames();
+    if (!names.length) return Alert.alert('Aún no hay copias', 'La primera se guarda sola el próximo día que uses la app o al terminar un entrenamiento.');
+    showMenu('Restaurar copia automática', names.map((n) => ({ text: fmtDate(new Date(`${n.slice(6, 16)}T12:00`).getTime()), onPress: () => restore(() => readCopy(n)) })));
+  };
+
   const runSim = (routine?: Routine) => {
     const st = useStore.getState();
     const sex = st.settings.sex ?? 'hombre';
     const { workouts, bodyweights } = simulateWeeks({ routine, exercises: getExerciseMap(), now: Date.now(), sex, bodyweight: st.settings.bodyweight ?? (sex === 'mujer' ? 60 : 75) });
-    set((d) => ({
-      ...d,
-      workouts: [...d.workouts.filter((w) => !w.id.startsWith('sim-')), ...workouts].sort((a, b) => b.startedAt - a.startedAt),
-      bodyweights: [...d.bodyweights.filter((b) => !bodyweights.some((x) => new Date(x.t).toDateString() === new Date(b.t).toDateString())), ...bodyweights].sort((a, b) => a.t - b.t),
-      settings: { ...d.settings, demo: false, bodyweight: d.settings.bodyweight ?? bodyweights.at(-1)?.kg },
-    }));
+    set((all) => {
+      const d = withoutSim(all);
+      const mine = new Set(d.bodyweights.map((b) => new Date(b.t).toDateString())); // a real weight always wins
+      return {
+        ...d,
+        workouts: [...d.workouts, ...workouts].sort((a, b) => b.startedAt - a.startedAt),
+        bodyweights: [...d.bodyweights, ...bodyweights.filter((b) => !mine.has(new Date(b.t).toDateString())).map((b) => ({ ...b, sim: true }))].sort((a, b) => a.t - b.t),
+        settings: { ...d.settings, demo: false, bodyweight: d.settings.bodyweight ?? bodyweights.at(-1)?.kg },
+      };
+    });
     Alert.alert('Listo 💪', `${workouts.length} sesiones simuladas en 4 semanas. Mira Historial y Progreso.`);
   };
+  const simulated = useStore(hasSim);
   const routines = useStore((s) => s.routines);
   const simulate = () =>
     routines.length > 1
       ? showMenu('¿Con qué rutina?', routines.map((r) => ({ text: r.name, onPress: () => runSim(r) })))
       : runSim(routines[0]);
   const wipe = () =>
-    Alert.alert('¿Borrar todos tus datos?', `Se borrarán ${count} entrenamientos, objetivos, notas y pesos. Tus rutinas se quedan. No se puede deshacer.`, [
+    Alert.alert('¿Borrar todos tus datos?', `Se borrarán ${count} entrenamientos, objetivos, notas y pesos. Tus rutinas se quedan. Antes guardo una copia automática por si te arrepientes.`, [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Borrar', style: 'destructive', onPress: () => { stopTimer(); wipeData(); Alert.alert('Datos borrados'); } },
+      { text: 'Borrar', style: 'destructive', onPress: () => { stopTimer(); saveCopy(); wipeData(); Alert.alert('Datos borrados'); } },
     ]);
 
   return (
@@ -124,7 +136,8 @@ export default function SettingsScreen() {
       <Card>
         <Row title="Exportar historial (CSV)" subtitle="Una fila por serie; se abre en Excel o Google Sheets" onPress={() => exportCsv().catch(fail)} />
         <Row title="Crear copia de seguridad" subtitle="Archivo .json con todo: entrenamientos, rutinas, ejercicios propios y notas" onPress={() => exportBackup().catch(fail)} />
-        <Row title="Restaurar copia de seguridad" onPress={restore} last />
+        <Row title="Restaurar copia de seguridad" onPress={() => restore(pickBackup)} />
+        <Row title="Copias automáticas" subtitle="La app guarda una al día y al terminar cada entrenamiento, y conserva las 7 últimas. Si borras la app, se borran con ella." onPress={autoCopies} last />
       </Card>
       <Txt v="small" style={{ marginHorizontal: 4 }}>Todo se guarda en el teléfono al instante y funciona sin conexión. No hay cuenta ni servidor: guarda la copia en tu nube o envíatela para no perderla si cambias de móvil.</Txt>
 
@@ -140,7 +153,8 @@ export default function SettingsScreen() {
 
       <Txt v="section">🛠 Admin · pruebas</Txt>
       <Card>
-        <Row title="Simular 4 semanas entrenando" subtitle="Crea un mes de sesiones realistas con tu rutina para ver cómo quedaría la app. Se mezclan con tu historial: bórralas con la opción de abajo." onPress={simulate} />
+        <Row title="Simular 4 semanas entrenando" subtitle="Crea un mes de sesiones realistas con tu rutina para ver cómo quedaría la app. Tus entrenos y pesos no se tocan." onPress={simulate} />
+        {simulated && <Row title="Quitar la simulación" subtitle="Borra solo lo simulado. Tus entrenos y pesos se quedan." onPress={() => { set(withoutSim); Alert.alert('Simulación quitada'); }} />}
         <Row title="Borrar todos mis datos" subtitle="Entrenamientos, objetivos, notas, pesos y ajustes por ejercicio. Mantiene tus rutinas, ejercicios propios y perfil." onPress={wipe} />
         <Row title="Repetir el registro inicial" onPress={() => { patch({ onboarded: false }); router.back(); }} last />
       </Card>

@@ -1,4 +1,4 @@
-import type { Exercise, Muscle, SetEntry, Workout } from './types';
+import type { Exercise, ExPref, LoadMode, Muscle, SetEntry, Workout } from './types';
 
 export const TIERS = [
   { name: 'Hierro', color: '#8A8F98' }, { name: 'Bronce', color: '#B87333' }, { name: 'Plata', color: '#C7D0D8' },
@@ -197,11 +197,32 @@ export function e1rm(load: number, reps: number, rir?: number): number {
   return total === 1 ? load : load * (1 + total / 30);
 }
 
+/** What the kg of an exercise mean. Exercises from the store's map already carry the user's preference in `load`. */
+export function loadModeOf(ex: Exercise | undefined, pref?: ExPref): LoadMode {
+  return pref?.load ?? ex?.load ?? (ex?.equipment === 'mancuernas' ? 'mano' : 'total');
+}
+
+/** Kilos moved in a set: both sides of the machine, both dumbbells, and left + right when logged per side. */
+export function setVolume(s: SetEntry, ex?: Exercise): number {
+  const kg = s.kg ?? 0;
+  const sided = s.repsL !== undefined;
+  const moved = kg * (s.reps ?? 0) + (sided ? (s.kgL ?? kg) * s.repsL! : 0);
+  const load = loadModeOf(ex);
+  // Logged per side, each side is already one dumbbell; «…-mancuernas» (lunges) hold two on every rep.
+  const twice = load === 'lado' ? !sided : load === 'mano' && (!sided || /-mancuernas$/.test(ex?.id ?? ''));
+  return moved * (twice ? 2 : 1);
+}
+
 export function setLoad(s: SetEntry, ex: Exercise, bodyweight: number): number | undefined {
   const kg = ex.mode === 'bodyweight' ? s.kg ?? 0 : s.kg;
   if (kg === undefined || !Number.isFinite(kg) || kg < 0) return undefined;
-  // El registro de mancuernas guarda los kg por mano, sin sumar ambas mancuernas.
-  if (ex.mode === 'weight_reps') return kg;
+  if (ex.mode === 'weight_reps') {
+    // Los rangos comparan las mancuernas por mano y todo lo demás con el peso total.
+    const load = loadModeOf(ex);
+    if (ex.equipment !== 'mancuernas') return load === 'total' ? kg : kg * 2;
+    if (load === 'lado') return kg;
+    return load === 'total' && !ex.uni && standardFor(ex) ? kg / 2 : kg;
+  }
   if (!Number.isFinite(bodyweight) || bodyweight <= 0) return undefined;
   if (ex.mode === 'bodyweight') return bodyweight * (/^flexiones(?:-|$)/.test(ex.id) ? 0.65 : 1) + kg;
   if (ex.mode === 'assisted' && kg <= bodyweight) return bodyweight - kg;

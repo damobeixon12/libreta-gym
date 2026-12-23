@@ -10,11 +10,12 @@ import { MoodCheck } from '@/components/mood-check';
 import { autoTimer, SetTimer, stopTimer, undoAutoTimer } from '@/components/set-timer';
 import { cancelNotify, recapId } from '@/lib/notify';
 import { hasData, isComplete, SetTable } from '@/components/set-table';
+import { WhenEditor } from '@/components/when-editor';
 import { Button, Card, Empty, Input, Screen, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { fmtDate, fmtDuration } from '@/lib/dates';
 import { compareSessions, fmtNum, formatSet, lastPerformance, summarizeSets } from '@/lib/progress';
-import { exerciseName, setPref, uid, useExerciseMap, useStore, useWorkouts } from '@/lib/store';
+import { exerciseName, insertAt, saveCopy, setPref, uid, useExerciseMap, useStore, useWorkouts } from '@/lib/store';
 import { defaultRange, defaultRest, loadHint, loadLabel, loadModeOf, parseRange, progressionHint, realOrder, sideBalance, sidesOf } from '@/lib/training';
 import type { Exercise, ExPref, LoadMode, SetEntry, TrackMode, Workout, WorkoutExercise } from '@/lib/types';
 
@@ -103,10 +104,23 @@ export default function WorkoutScreen() {
     });
   const unlink = (eid: string) => s.updateWorkout(w.id, (x) => ({ ...x, exercises: x.exercises.map((y) => (y.id === eid ? { ...y, superset: undefined } : y)) }));
 
+  const discard = () => {
+    if (live) stopTimer();
+    cancelNotify(recapId(w.id));
+    router.back();
+    s.set((d) => ({ ...d, workouts: d.workouts.filter((x) => x.id !== w.id) }));
+  };
+
   const finish = () => {
+    if (!w.exercises.some((e) => e.sets.some(hasData)))
+      return Alert.alert('Sesión vacía', 'No has apuntado ninguna serie, así que no hay nada que guardar.', [
+        { text: 'Seguir entrenando', style: 'cancel' },
+        { text: 'Descartar sesión', style: 'destructive', onPress: discard },
+      ]);
     const end = () => {
       stopTimer();
       s.updateWorkout(w.id, (x) => ({ ...x, finishedAt: Date.now(), exercises: (s.settings.autoOrder && realOrder(x.exercises)) || x.exercises }));
+      saveCopy();
       router.replace({ pathname: '/results/[id]', params: { id: w.id, fresh: '1' } });
     };
     const partial = w.exercises.reduce((n, e) => n + e.sets.filter((x) => !x.done && hasData(x)).length, 0);
@@ -124,14 +138,19 @@ export default function WorkoutScreen() {
       {
         text: live ? 'Descartar' : 'Eliminar',
         style: 'destructive',
-        onPress: () => {
-          if (live) stopTimer();
-          cancelNotify(recapId(w.id));
-          router.back();
-          s.set((d) => ({ ...d, workouts: d.workouts.filter((x) => x.id !== w.id) }));
-        },
+        onPress: discard,
       },
     ]);
+
+  const removeEntry = (e: WorkoutExercise, i: number) => {
+    s.updateWorkout(w.id, (x) => ({ ...x, exercises: x.exercises.filter((y) => y.id !== e.id) }));
+    toast(`${exerciseName(map, e.exerciseId)} quitado`, () => s.updateWorkout(w.id, (x) => ({ ...x, exercises: insertAt(x.exercises, i, e) })));
+  };
+  const removeSet = (e: WorkoutExercise, sid: string) => {
+    const i = e.sets.findIndex((x) => x.id === sid);
+    patchEntry(e.id, (x) => ({ ...x, sets: x.sets.filter((y) => y.id !== sid) }));
+    if (hasData(e.sets[i])) toast('Serie eliminada', () => patchEntry(e.id, (x) => ({ ...x, sets: insertAt(x.sets, i, e.sets[i]) })));
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -155,6 +174,7 @@ export default function WorkoutScreen() {
             {w.demo ? ' · demostración' : ''}
             {w.mood ? ` · ${MOOD_LABEL[w.mood]}` : ''}
           </Txt>
+          {editable && !live && <WhenEditor w={w} />}
         </View>
 
         {w.exercises.length === 0 && <Empty>Añade el primer ejercicio para empezar a apuntar series.</Empty>}
@@ -180,7 +200,8 @@ export default function WorkoutScreen() {
             onPatchEntry={(fn) => patchEntry(e.id, fn)}
             onSet={(sid, p) => patchSet(e, sid, p)}
             onMove={(d) => move(i, d)}
-            onDelete={() => s.updateWorkout(w.id, (x) => ({ ...x, exercises: x.exercises.filter((y) => y.id !== e.id) }))}
+            onDelete={() => removeEntry(e, i)}
+            onRemoveSet={(sid) => removeSet(e, sid)}
           />
         ))}
 
@@ -208,7 +229,7 @@ export default function WorkoutScreen() {
 }
 
 function ExerciseBlock({
-  w, all, e, editable, name, tier, mode, ex, pref, rest, tag, turn, expert, onLinkNext, onUnlink, onPatchEntry, onSet, onMove, onDelete,
+  w, all, e, editable, name, tier, mode, ex, pref, rest, tag, turn, expert, onLinkNext, onUnlink, onPatchEntry, onSet, onMove, onDelete, onRemoveSet,
 }: {
   w: Workout; all: Workout[]; e: WorkoutExercise; editable: boolean; name: string; tier?: number; mode: TrackMode;
   ex?: Exercise; pref?: ExPref; rest: number; tag?: string; turn: number; expert: boolean;
@@ -218,6 +239,7 @@ function ExerciseBlock({
   onSet: (sid: string, p: Partial<SetEntry>) => void;
   onMove: (d: number) => void;
   onDelete: () => void;
+  onRemoveSet: (sid: string) => void;
 }) {
   const c = useTheme();
   const last = lastPerformance(all, e.exerciseId, w);
@@ -287,7 +309,7 @@ function ExerciseBlock({
             <Txt v="small" style={{ fontWeight: '700' }}>ÚLTIMA · {fmtDate(last.workout.startedAt).toUpperCase()}</Txt>
             {pools.work.map((x) => (
               <View key={x.id} style={{ backgroundColor: c.fill, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                <Text style={{ color: c.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatSet(x, mode)}{x.repsL !== undefined ? ` · I ${x.kgL !== undefined && x.kgL !== x.kg ? `${fmtNum(x.kgL)}×` : ''}${x.repsL}` : ''}{x.rir === 0 ? ' · F' : x.rir !== undefined ? ` · ${x.rir}` : ''}</Text>
+                <Text style={{ color: c.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatSet(x, mode)}{x.rir === 0 ? ' · F' : x.rir !== undefined ? ` · ${x.rir}` : ''}</Text>
               </View>
             ))}
           </View>
@@ -321,7 +343,7 @@ function ExerciseBlock({
           ghosts={ghosts}
           editable={editable}
           onPatch={onSet}
-          onRemove={(sid) => onPatchEntry((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== sid) }))}
+          onRemove={onRemoveSet}
           onFill={(st, g) => onSet(st.id, { kg: g.kg, reps: g.reps, seconds: g.seconds, meters: g.meters, rir: st.rir ?? g.rir, ...(sides ? { kgL: g.kgL, repsL: g.repsL ?? g.reps } : null) })}
         />
       )}

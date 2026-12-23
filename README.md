@@ -15,7 +15,7 @@ En [Releases](../../releases/latest):
 - **Android:** instala `LibretaGym.apk` (procesadores arm64).
 - **iPhone (iOS 16.4 o posterior):** `LibretaGym.ipa` va sin firmar. Instálalo con SideStore o iloader y tu propio Apple ID; con una cuenta gratis hay que renovarlo cada 7 días. La isla dinámica necesita iPhone con isla y la app instalada por sí sola, no dentro de LiveContainer.
 
-Tus entrenos solo se guardan en tu móvil. Haz copias desde Ajustes: si borras la app, se pierden.
+Tus entrenos solo se guardan en tu móvil. La app hace una copia automática al día, pero si la borras se pierde todo: saca una copia desde Ajustes.
 
 ## Estructura
 
@@ -40,7 +40,8 @@ Tus entrenos solo se guardan en tu móvil. Haz copias desde Ajustes: si borras l
 | `src/lib/progress.ts` | Lógica pura: resúmenes, comparaciones, resumen semanal |
 | `src/lib/strength.ts` | Rangos de fuerza (Hierro → Top 1 %) e índice de hipertrofia |
 | `src/components/body-map.tsx` | Mapa muscular frontal/posterior coloreado por rango |
-| `src/lib/store.ts` | Estado + guardado automático (SQLite key-value en el móvil) |
+| `src/lib/store.ts` | Estado + guardado automático (SQLite key-value en el móvil) y una copia diaria en `Documents/copias` (las 7 últimas) |
+| `src/components/when-editor.tsx` | Corregir la fecha y la duración de un entreno terminado |
 | `src/lib/demo.ts` | Datos de demostración: solo en memoria, nunca se guardan |
 | `src/lib/export.ts` | CSV y copia de seguridad JSON |
 

@@ -67,7 +67,7 @@ export default function TrainScreen() {
         w.name,
         w.exercises.map((e) => {
           const n = e.sets.filter((s) => s.done && !s.warmup).length || e.sets.length || 1;
-          return { ...newEntry(e.exerciseId, e.planned ?? { sets: n }), sets: blankSets(n) };
+          return { ...newEntry(e.exerciseId, e.planned ?? { sets: n }), sets: blankSets(n), superset: e.superset };
         }),
         w.routineId && w.dayId ? { routineId: w.routineId, dayId: w.dayId } : undefined,
         w.muscles,

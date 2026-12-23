@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Pressable, Text, View } from 'react-native';
 
+import { toast } from '@/components/intro';
 import { showMenu } from '@/components/menu';
 import { GroupPicker } from '@/components/group-picker';
 import { Button, Card, Empty, Input, Screen, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { groupLabels } from '@/lib/labels';
-import { exerciseName, uid, useExerciseMap, useStore } from '@/lib/store';
+import { exerciseName, insertAt, uid, useExerciseMap, useStore } from '@/lib/store';
 import type { RoutineDay } from '@/lib/types';
 
 const swap = <T,>(a: T[], i: number, j: number) => {
@@ -25,6 +26,15 @@ export default function RoutineEditor() {
   if (!r) return <Screen><Empty>Esta rutina ya no existe.</Empty></Screen>;
 
   const upDay = (did: string, fn: (d: RoutineDay) => RoutineDay) => updateRoutine(r.id, (x) => ({ ...x, days: x.days.map((d) => (d.id === did ? fn(d) : d)) }));
+
+  const removeDay = (d: RoutineDay, i: number) => {
+    updateRoutine(r.id, (x) => ({ ...x, days: x.days.filter((y) => y.id !== d.id) }));
+    toast(`${d.name || 'Día'} eliminado`, () => updateRoutine(r.id, (x) => ({ ...x, days: insertAt(x.days, i, d) })));
+  };
+  const removeExercise = (d: RoutineDay, i: number) => {
+    upDay(d.id, (x) => ({ ...x, exercises: x.exercises.filter((_, k) => k !== i) }));
+    toast(`${exerciseName(map, d.exercises[i].exerciseId)} quitado`, () => upDay(d.id, (x) => ({ ...x, exercises: insertAt(x.exercises, i, d.exercises[i]) })));
+  };
 
   const small = (label: string, fn: () => void, a11y: string) => (
     <Pressable onPress={fn} hitSlop={6} accessibilityLabel={a11y} style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
@@ -60,7 +70,7 @@ export default function RoutineEditor() {
                   { text: 'Subir día', onPress: () => updateRoutine(r.id, (x) => ({ ...x, days: swap(x.days, di, di - 1) })) },
                   { text: 'Bajar día', onPress: () => updateRoutine(r.id, (x) => ({ ...x, days: swap(x.days, di, di + 1) })) },
                   { text: 'Duplicar día', onPress: () => updateRoutine(r.id, (x) => ({ ...x, days: [...x.days, { ...d, id: uid(), name: `${d.name} (copia)`, exercises: d.exercises.map((e) => ({ ...e })) }] })) },
-                  { text: 'Eliminar día', destructive: true, onPress: () => updateRoutine(r.id, (x) => ({ ...x, days: x.days.filter((y) => y.id !== d.id) })) },
+                  { text: 'Eliminar día', destructive: true, onPress: () => removeDay(d, di) },
                 ])
               }>
               <Txt style={{ color: c.accent, fontSize: 22 }}>•••</Txt>
@@ -87,7 +97,7 @@ export default function RoutineEditor() {
                 <View style={{ flex: 1 }} />
                 {small('↑', () => upDay(d.id, (x) => ({ ...x, exercises: swap(x.exercises, ei, ei - 1) })), 'Subir')}
                 {small('↓', () => upDay(d.id, (x) => ({ ...x, exercises: swap(x.exercises, ei, ei + 1) })), 'Bajar')}
-                {small('✕', () => upDay(d.id, (x) => ({ ...x, exercises: x.exercises.filter((_, k) => k !== ei) })), 'Quitar')}
+                {small('✕', () => removeExercise(d, ei), 'Quitar')}
               </View>
             </View>
           ))}

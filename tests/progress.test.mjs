@@ -238,3 +238,20 @@ test('compareSessions agrupa el mismo cambio en series consecutivas', () => {
   assert.match(out[0], /^Series 1–3: subiste de 67,5 a 70 kg/);
   assert.doesNotMatch(out[0], /mejor/i);
 });
+
+test('comparar por lados ve la mejora de uno solo', () => {
+  const side = (reps, repsL, extra) => set(20, reps, { repsL, ...extra });
+  const compare = (a, b) => compareSessions([a], [b], 'weight_reps');
+  assert.deepEqual(compare(side(10, 8), side(10, 10)), ['Serie 1: izquierda, mismo peso, 2 repeticiones más']);
+  assert.deepEqual(compare(side(8, 8), side(10, 10)), ['Serie 1: mismo peso, 2 repeticiones más']);
+  assert.deepEqual(compare(side(10, 8), side(11, 7)), ['Serie 1: izquierda, mismo peso, 1 repetición menos; derecha, mismo peso, 1 repetición más']);
+  assert.deepEqual(compare(side(10, 8), side(10, 8, { kgL: 20 })), ['Mismas cargas y repeticiones que la vez anterior']);
+  assert.equal(formatSet(side(10, 8, { kgL: 18 }), 'weight_reps'), '20 kg × 10 · I 18×8');
+  assert.equal(summarizeSets([side(10, 8)], 'weight_reps'), '1 serie: 20 kg × 10 · I 8');
+});
+
+test('una sesión sin series de trabajo no cuenta como sesión', () => {
+  const start = new Date(2026, 11, 7).getTime();
+  const empty = [workout('vacía', start, []), workout('calentar', start, [entry('press', [set(20, 10, { warmup: true })])])];
+  assert.equal(weeklySummary(empty, {}, start).sessions, 0);
+});

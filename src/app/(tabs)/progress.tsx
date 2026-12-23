@@ -93,7 +93,7 @@ function WeekView() {
         <Txt v="small">VOLUMEN REGISTRADO</Txt>
         <Txt v="large">{cur.volumeKg > 0 ? `${fmtNum(Math.round(cur.volumeKg)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} kg` : '—'}</Txt>
         <Txt v="small">
-          Suma de kg × repeticiones de las series de trabajo completadas en ejercicios con carga. Excluye calentamientos, peso corporal, asistidos, tiempo y distancia. Es una métrica orientativa, no una medida de progreso.
+          Suma de kg × repeticiones de las series de trabajo completadas en ejercicios con carga, contando los dos lados y las dos mancuernas. Excluye calentamientos, peso corporal, asistidos, tiempo y distancia. Es una métrica orientativa, no una medida de progreso.
         </Txt>
       </Card>
 
