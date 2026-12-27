@@ -84,7 +84,9 @@ function load(): Data {
     if (!raw) return EMPTY;
     const d = JSON.parse(raw);
     if (!Array.isArray(d?.workouts)) throw new Error('sin entrenamientos');
-    return { ...EMPTY, ...d, settings: { ...EMPTY.settings, demo: false, ...d.settings } };
+    const settings = { ...EMPTY.settings, demo: false, ...d.settings };
+    // Up to 1.5 the demo could stay on over a real history, and its invented sessions passed for the user's own.
+    return { ...EMPTY, ...d, settings: { ...settings, demo: settings.demo && !d.workouts.length } };
   } catch {
     // The next change overwrites the saved data, so keep what could not be read before going on.
     try {

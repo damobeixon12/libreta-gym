@@ -22,11 +22,16 @@ export function UpdateRow() {
   const look = async () => {
     setBusy(true);
     try {
+      let failed = false;
       if (Updates.isEnabled && !__DEV__) {
-        const found = await Updates.checkForUpdateAsync();
-        if (found.isAvailable || found.isRollBackToEmbedded) {
-          await Updates.fetchUpdateAsync(); // the row turns into «Actualización lista»
-          return;
+        try {
+          const found = await Updates.checkForUpdateAsync();
+          if (found.isAvailable || found.isRollBackToEmbedded) {
+            await Updates.fetchUpdateAsync(); // the row turns into «Actualización lista»
+            return;
+          }
+        } catch {
+          failed = true; // GitHub may still answer, and tells a server problem from having no connection
         }
       }
       // Changes in the native part (permissions, the island…) cannot arrive that way: those need the whole app.
@@ -35,6 +40,7 @@ export function UpdateRow() {
           { text: 'Ahora no', style: 'cancel' },
           { text: 'Descargar', onPress: () => { Linking.openURL(RELEASES).catch(() => {}); } },
         ]);
+      else if (failed) Alert.alert('No se pudo comprobar', 'El servidor de actualizaciones no responde. No es tu conexión: prueba más tarde.');
       else Alert.alert('Estás al día', 'Tienes la última versión.');
     } catch {
       Alert.alert('No se pudo comprobar', 'Mira si tienes internet y prueba otra vez.');

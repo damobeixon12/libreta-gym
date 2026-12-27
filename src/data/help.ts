@@ -112,7 +112,7 @@ export const HELP: { k: string[]; t: string }[] = [
     t: 'En Ajustes › Copias y datos, «Crear copia» guarda todo menos las fotos en un archivo: déjalo en tu nube. En un móvil nuevo, instala la app y usa «Restaurar una copia». También hay copias automáticas de los últimos días, pero si borras la app se borran con ella.' },
   { k: ['excel', 'csv', 'exportar'], t: 'En Ajustes › Copias y datos, «Exportar historial» crea un archivo CSV para Excel, con una fila por serie.' },
   { k: ['datos ejemplo|demostracion|demo|falsos|prueba', 'entrenos no_son_mios|falsos|ejemplo', 'simul semanas|entrenos|4'],
-    t: 'Al estrenar la app ves datos de ejemplo. Se quitan solos al empezar tu primer entreno, o con «Quitar» en Entrenar. En Ajustes › Ejemplo y pruebas puedes volver a verlos o simular 4 semanas.' },
+    t: 'Al estrenar la app ves datos de ejemplo. Se quitan solos al empezar tu primer entreno, o con «Quitar» en Entrenar. En Ajustes › Ejemplo y pruebas puedes volver a verlos, mientras no tengas entrenos tuyos, o simular 4 semanas.' },
   { k: [`${DEL} datos`, `${DEL} todo`, 'empezar_de_cero', 'empezar_de_nuevo', 'resetear', 'reiniciar app|datos'],
     t: 'En Ajustes › Ejemplo y pruebas, «Borrar todos mis datos» quita tus entrenos, objetivos, notas, pesos y medidas. Se quedan tus rutinas, tus ejercicios propios, tus fotos y tu perfil. Antes guarda una copia automática por si te arrepientes.' },
   { k: ['tutorial'], t: 'Puedes repetirlo en Ajustes › Ejemplo y pruebas › «Ver el tutorial otra vez».' },

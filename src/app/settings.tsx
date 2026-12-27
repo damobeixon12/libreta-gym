@@ -259,7 +259,8 @@ export default function SettingsScreen() {
     pruebas: (
       <>
         <Card>
-          {toggle('demo', 'Ver datos de ejemplo', 'Se quitan solos al empezar un entreno.')}
+          {/* With a history of one's own it would only hide it. */}
+          {(count === 0 || settings.demo) && toggle('demo', 'Ver datos de ejemplo', 'Se quitan solos al empezar un entreno.')}
           <Row title="Ver el tutorial otra vez" onPress={() => { patch({ tutorialDone: false }); router.dismissAll(); }} />
           <Row title="Repetir el registro inicial" onPress={() => { patch({ onboarded: false }); router.dismissAll(); }} last />
         </Card>

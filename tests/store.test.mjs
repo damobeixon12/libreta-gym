@@ -95,3 +95,11 @@ test('las medidas van en la copia y al restaurar se descartan las que no valen',
   delete copy.data.measures; // a copy from an older version
   assert.deepEqual(parseBackup(JSON.stringify(copy)).measures, []);
 });
+
+test('los datos de ejemplo nunca tapan entrenos propios', async () => {
+  const demoOn = (...ids) => JSON.stringify({ workouts: ids.map(workout), settings: { demo: true } });
+  disk.set(KEY, demoOn('a')); // left on by 1.5
+  assert.equal((await launch()).useStore.getState().settings.demo, false);
+  disk.set(KEY, demoOn());
+  assert.equal((await launch()).useStore.getState().settings.demo, true);
+});
