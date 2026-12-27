@@ -100,12 +100,18 @@ export interface RoutineDay {
   name: string; // "Torso A", "Pierna"...
   muscles?: Muscle[]; // groups this day trains; filters the catalogue
   exercises: { exerciseId: string; sets: number; reps?: string }[];
+  weekdays?: number[]; // Date.getDay() values it is done on
 }
+
+/** How the week is shared out (see plan.ts). */
+export type SplitId = 'full' | 'ul' | 'ppl' | 'pplul' | 'arnold' | 'weider';
 
 export interface Routine {
   id: string;
   name: string;
   days: RoutineDay[];
+  split?: SplitId; // said by the user; undefined = worked out from the sessions
+  free?: boolean; // «no tengo días fijos»: stop asking for them
 }
 
 /** Pre-workout check-in: how you arrive today. */
@@ -130,3 +136,13 @@ export interface BodyWeight {
   kg: number;
   sim?: boolean; // made up by «Simular 4 semanas»
 }
+
+export type MeasureId = 'cintura' | 'pecho' | 'hombros' | 'brazo' | 'cadera' | 'muslo' | 'gemelo';
+
+/** Body measures of one day, in cm. */
+export interface Measure {
+  t: number; // ms epoch
+  cm: Partial<Record<MeasureId, number>>;
+}
+
+export type Pose = 'frente' | 'lado' | 'espalda';

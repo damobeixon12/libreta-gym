@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 
 import { showMenu } from '@/components/menu';
 import { Tap } from '@/components/tap';
@@ -29,7 +29,7 @@ export function fieldsFor(mode: TrackMode, kgLabel = 'kg'): Field[] {
   }
 }
 
-function Cell({ value, placeholder, field, onChange, editable }: { value?: number; placeholder?: number; field: Field; onChange: (n?: number) => void; editable: boolean }) {
+function Cell({ value, placeholder, field, onChange, onBlur, editable }: { value?: number; placeholder?: number; field: Field; onChange: (n?: number) => void; onBlur?: () => void; editable: boolean }) {
   const c = useTheme();
   const s = field.scale ?? 1;
   const shown = (n?: number) => (n === undefined ? '' : numText(Math.round((n / s) * 1000) / 1000));
@@ -49,6 +49,7 @@ function Cell({ value, placeholder, field, onChange, editable }: { value?: numbe
         const n = parseNum(t);
         onChange(n === undefined ? undefined : field.key === 'reps' ? Math.round(n) : n * s);
       }}
+      onBlur={onBlur}
       placeholder={shown(placeholder)}
       placeholderTextColor={c.textSecondary}
       keyboardType={field.decimals ? 'decimal-pad' : 'number-pad'}
@@ -62,7 +63,7 @@ function Cell({ value, placeholder, field, onChange, editable }: { value?: numbe
 }
 
 const RIR_CYCLE = [undefined, 0, 1, 2, 3, 4, 5];
-export const rirLabel = (r?: number) => (r === undefined ? 'RIR' : r === 0 ? 'Fallo' : r >= 5 ? '5+' : String(r));
+export const rirLabel = (r?: number) => (r === undefined ? 'RIR' : r >= 5 ? '5+' : String(r));
 
 export function SetTable({
   mode,
@@ -74,6 +75,7 @@ export function SetTable({
   onPatch,
   onRemove,
   onFill,
+  onBlur,
 }: {
   mode: TrackMode;
   kgLabel?: string; // 'kg/lado', 'kg/mano'
@@ -84,6 +86,7 @@ export function SetTable({
   onPatch: (id: string, patch: Partial<SetEntry>) => void;
   onRemove: (id: string) => void;
   onFill: (s: SetEntry, ghost: SetEntry) => void; // one tap: repeat last time's values
+  onBlur?: () => void; // a number field lost the focus
 }) {
   const c = useTheme();
   const fields = fieldsFor(mode, kgLabel);
@@ -135,14 +138,14 @@ export function SetTable({
                       {fields.map((f0) => {
                         const f = side === 'I' ? leftOf(f0) : f0;
                         const ph = side === 'I' && f.key === 'kgL' ? s.kg ?? ghost?.kgL ?? ghost?.kg : ghost?.[f.key];
-                        return <Cell key={f.key} field={f} value={s[f.key]} placeholder={ph} editable={editable} onChange={(n) => onPatch(s.id, { [f.key]: n })} />;
+                        return <Cell key={f.key} field={f} value={s[f.key]} placeholder={ph} editable={editable} onBlur={onBlur} onChange={(n) => onPatch(s.id, { [f.key]: n })} />;
                       })}
                     </View>
                   ))}
                 </View>
               ) : (
                 fields.map((f) => (
-                  <Cell key={f.key} field={f} value={s[f.key]} placeholder={ghost?.[f.key]} editable={editable} onChange={(n) => onPatch(s.id, { [f.key]: n })} />
+                  <Cell key={f.key} field={f} value={s[f.key]} placeholder={ghost?.[f.key]} editable={editable} onBlur={onBlur} onChange={(n) => onPatch(s.id, { [f.key]: n })} />
                 ))
               )}
               {withRir && (
@@ -150,12 +153,13 @@ export function SetTable({
                   onPress={editable && !s.warmup ? () => onPatch(s.id, { rir: nextRir }) : undefined}
                   accessibilityLabel={`Repeticiones en recámara: ${s.rir === undefined ? 'sin indicar' : rirLabel(s.rir)}. Toca para cambiar`}
                   style={{ width: 52, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: s.rir === 0 ? c.danger : s.rir !== undefined ? c.accentSoft : c.fill, opacity: s.warmup ? 0.35 : 1 }}>
-                  <Text style={{ color: s.rir === 0 ? '#fff' : s.rir !== undefined ? c.accent : c.textSecondary, fontSize: s.rir === 0 ? 13 : 15, fontWeight: '700' }}>{rirLabel(s.rir)}</Text>
+                  <Text style={{ color: s.rir === 0 ? '#fff' : s.rir !== undefined ? c.accent : c.textSecondary, fontSize: s.rir === undefined ? 15 : 17, fontWeight: '800' }}>{rirLabel(s.rir)}</Text>
+                  {s.rir === 0 && <Text style={{ color: '#fff', fontSize: 8, fontWeight: '800', marginTop: -2 }}>FALLO</Text>}
                 </Tap>
               )}
               <View style={{ width: 36, alignItems: 'center' }}>
                 {s.done ? (
-                  <Animated.View entering={ZoomIn.springify().damping(12)} accessibilityLabel="Serie registrada" style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: s.warmup ? c.warm : c.success, alignItems: 'center', justifyContent: 'center' }}>
+                  <Animated.View entering={FadeIn.duration(180)} accessibilityLabel="Serie registrada" style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: s.warmup ? c.warm : c.success, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>✓</Text>
                   </Animated.View>
                 ) : ghost && empty && editable ? (

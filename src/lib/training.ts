@@ -1,5 +1,6 @@
 import { EXERCISES } from '../data/exercises';
 import { fmtNum } from './progress';
+import type { Method } from './method';
 import { norm } from './search';
 import { e1rm, loadModeOf, rankFromE1rm } from './strength';
 import type {
@@ -84,8 +85,9 @@ export function parseRange(reps?: string): [number, number] | undefined {
   return Number.isSafeInteger(lo) && Number.isSafeInteger(hi) && lo > 0 && hi >= lo ? [lo, hi] : undefined;
 }
 
-export function defaultRange(ex: Exercise | undefined): [number, number] {
+export function defaultRange(ex: Exercise | undefined, method?: Method): [number, number] {
   if (ex?.mode === 'reps' || ex?.mode === 'bodyweight') return [8, 15];
+  if (method?.reps) return method.reps;
   const kind = exerciseKind(ex);
   return kind === 'isolation' || kind === 'lateral' ? [10, 15] : [6, 10];
 }
@@ -107,7 +109,7 @@ function loadStep(kg: number, ex: Exercise, mode: LoadMode): number {
 }
 
 export function progressionHint(
-  lastSets: SetEntry[], [lo, hi]: [number, number], ex: Exercise | undefined, mode?: LoadMode,
+  lastSets: SetEntry[], [lo, hi]: [number, number], ex: Exercise | undefined, mode?: LoadMode, maxRir = 3,
 ): ProgressionHint | undefined {
   if (ex?.mode !== 'weight_reps' && ex?.mode !== 'bodyweight') return undefined;
   const work = lastSets.filter(isWorkSet);
@@ -123,6 +125,12 @@ export function progressionHint(
     }
     const nextKg = roundHalf(kg + loadStep(kg, ex, mode ?? loadModeOf(ex)));
     return { kind: 'subir', nextKg, text: `⬆ Sube peso: prueba ${fmtNum(nextKg)} kg y vuelve a ${lo} reps` };
+  }
+  // Short of the top, but by choice: with that much in reserve every set would have reached it.
+  const spare = work.map((set, i) => (set.rir === undefined ? NaN : set.rir + reps[i]));
+  if (kg > 0 && spare.every(total => total > hi) && work.every(set => set.rir! > maxRir)) {
+    const nextKg = roundHalf(kg + loadStep(kg, ex, mode ?? loadModeOf(ex)));
+    return { kind: 'subir', nextKg, text: `⬆ Te sobraban repeticiones: prueba ${fmtNum(nextKg)} kg` };
   }
   if (reps.some(value => value < lo)) {
     return { kind: 'bajar', text: `Te quedaste por debajo de ${lo}: baja un poco o mantén y suma reps` };

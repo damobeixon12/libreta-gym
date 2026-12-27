@@ -72,3 +72,26 @@ test('la forma de apuntar los kg elegida por el usuario llega a los cálculos', 
   assert.equal(getExerciseMap([], { [id]: { load: 'total' } })[id].load, 'total');
   assert.equal(getExerciseMap([], {})[id].load, 'lado');
 });
+
+test('los datos de ejemplo salen solo al estrenar la app y se van al empezar un entreno', async () => {
+  let m = await launch();
+  assert.equal(m.useStore.getState().settings.demo, true);
+  m.startWorkout('Mi primer día', []);
+  assert.equal(m.useStore.getState().settings.demo, false);
+  assert.equal(m.useStore.getState().workouts.length, 1);
+  disk.set(KEY, saved('a')); // quien ya usaba la app sigue viendo lo suyo, con el modo experto puesto
+  m = await launch();
+  assert.equal(m.useStore.getState().settings.demo, false);
+  assert.equal(m.useStore.getState().settings.expert, true);
+});
+
+test('las medidas van en la copia y al restaurar se descartan las que no valen', async () => {
+  const { useStore, backupJson, parseBackup } = await launch();
+  useStore.getState().set((d) => ({ ...d, measures: [{ t: 5, cm: { cintura: 82 } }] }));
+  const copy = JSON.parse(backupJson());
+  assert.deepEqual(parseBackup(JSON.stringify(copy)).measures, [{ t: 5, cm: { cintura: 82 } }]);
+  copy.data.measures = [{ t: 5, cm: { cintura: 'x', brazo: 36, nariz: 20 } }, { t: 6, cm: {} }, null, { cm: { brazo: 36 } }];
+  assert.deepEqual(parseBackup(JSON.stringify(copy)).measures, [{ t: 5, cm: { brazo: 36 } }]);
+  delete copy.data.measures; // a copy from an older version
+  assert.deepEqual(parseBackup(JSON.stringify(copy)).measures, []);
+});

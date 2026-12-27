@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
-import Svg, { G, Path } from 'react-native-svg';
+import { useColorScheme } from 'react-native';
+import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 
 import type { Muscle } from '@/lib/types';
 
@@ -101,14 +102,43 @@ const FIGURES = {
   ],
 };
 
-export function BodyMap({ fill, base, skin, height = 260, onPress, sex = 'hombre' }: {
+/** Which way the fibres of each muscle run, in degrees from vertical (right half of the body). */
+const FIBRES: Partial<Record<Muscle, number>> = {
+  pecho: 68, hombros: 16, biceps: -8, triceps: -8, antebrazos: -10, abdominales: 90, oblicuos: 40, trapecio: 48, espalda: 52, dorsales: 32,
+  lumbares: 0, gluteos: 55, cuadriceps: -6, isquiotibiales: -4, aductores: 14, abductores: -10, gemelos: 2,
+};
+/** Parallel lines across the whole half body; each muscle shows only the part inside its outline. */
+const lines = (deg: number) => {
+  const a = (deg * Math.PI) / 180;
+  const [dx, dy, cx, cy] = [Math.sin(a) * 200, Math.cos(a) * 200, 34, 180];
+  let d = '';
+  for (let o = -170; o <= 170; o += 2.7) {
+    const [x, y] = [cx + Math.cos(a) * o, cy - Math.sin(a) * o];
+    d += `M${(x - dx).toFixed(1)} ${(y - dy).toFixed(1)}L${(x + dx).toFixed(1)} ${(y + dy).toFixed(1)}`;
+  }
+  return d;
+};
+const FIBRE_PATHS = Object.fromEntries(Object.entries(FIBRES).map(([m, deg]) => [m, lines(deg)]));
+
+/** `a` with a share `t` of `b`: takes the toy shine off the rank colours. */
+const mix = (a: string, b: string, t: number) =>
+  `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('')}`;
+
+const TONES = {
+  dark: { body: '#33373E', muscle: '#565C66', shade: '#14161A', light: '#FFFFFF' },
+  light: { body: '#C3C8D0', muscle: '#9BA2AD', shade: '#2B3038', light: '#FFFFFF' },
+};
+
+/** `plain`: flat colours only, for small copies in lists (fibres would not be seen and cost a lot to draw). */
+export function BodyMap({ fill, height = 260, onPress, selected, sex = 'hombre', plain }: {
+  plain?: boolean;
   fill: Partial<Record<Muscle, string>>;
-  base: string;
-  skin: string;
   height?: number;
   onPress?: (muscle: Muscle) => void;
+  selected?: Muscle;
   sex?: 'hombre' | 'mujer';
 }): JSX.Element {
+  const tone = TONES[useColorScheme() === 'dark' ? 'dark' : 'light'];
   return (
     <Svg
       width={height * (VIEW_WIDTH / VIEW_HEIGHT)}
@@ -116,19 +146,42 @@ export function BodyMap({ fill, base, skin, height = 260, onPress, sex = 'hombre
       viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
       accessibilityLabel="Mapa muscular"
     >
+      {!plain && <Defs>
+        {FIGURES[sex].flatMap(({ center, regions }) => regions.map(([, path], i) => (
+          <ClipPath key={`${center}-${i}`} id={`m${sex}${center}-${i}`}><Path d={path} /></ClipPath>
+        )))}
+      </Defs>}
       {FIGURES[sex].map(({ center, regions }) => (
         <G key={center} transform={`translate(${center}, 0)`}>
-          <Path d={sex === 'mujer' ? FEMALE_HEAD_AND_NECK : HEAD_AND_NECK} fill={skin} />
+          {/* A slightly smaller head gives the figure adult proportions. */}
+          <G transform="translate(0 58) scale(0.88) translate(0 -58)">
+            <Path d={sex === 'mujer' ? FEMALE_HEAD_AND_NECK : HEAD_AND_NECK} fill={tone.body} />
+          </G>
           {[1, -1].map((scaleX) => (
             <G key={scaleX} transform={`scale(${scaleX}, 1)`}>
-              {regions.map(([muscle, path]) => (
-                <Path
-                  key={path}
-                  d={path}
-                  fill={muscle === 'skin' ? skin : fill[muscle] ?? base}
-                  onPress={muscle !== 'skin' && onPress ? () => onPress(muscle) : undefined}
-                />
-              ))}
+              {regions.map(([muscle, path], i) => {
+                if (muscle === 'skin') return <Path key={path} d={path} fill={tone.body} />;
+                const rank = fill[muscle];
+                if (plain) return <Path key={path} d={path} fill={rank ?? tone.muscle} />;
+                return (
+                  <G key={path}>
+                    <G clipPath={`url(#m${sex}${center}-${i})`}>
+                      <Path d={path} fill={rank ? mix(rank, tone.shade, 0.16) : tone.muscle} />
+                      <Path d={FIBRE_PATHS[muscle]} stroke={tone.shade} strokeWidth={0.7} opacity={0.3} />
+                      {/* Edge in shadow, then a rim of light from the top: volume without gradients. */}
+                      <Path d={path} fill="none" stroke={tone.shade} strokeWidth={5} opacity={0.28} />
+                      <Path d={path} fill="none" stroke={tone.light} strokeWidth={1.6} opacity={0.3} transform="translate(0.4 1.5)" />
+                    </G>
+                    <Path
+                      d={path}
+                      fill="transparent"
+                      stroke={selected === muscle ? tone.light : tone.shade}
+                      strokeWidth={selected === muscle ? 1.8 : 0.6}
+                      onPress={onPress && (() => onPress(muscle))}
+                    />
+                  </G>
+                );
+              })}
             </G>
           ))}
         </G>

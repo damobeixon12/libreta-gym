@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
 import { buzz, Tap } from '@/components/tap';
 import { Chip, Input, parseNum } from '@/components/ui';
@@ -14,7 +14,7 @@ const hello = () => {
   return h < 6 ? 'Entreno nocturno' : h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
 };
 
-/** Splash-after-splash: logo pulse + a gym one-liner, then fades out. First launch shows the sign-up instead. */
+/** Splash-after-splash: logo + a gym one-liner, then fades out. First launch shows the sign-up instead. */
 export function Intro() {
   const onboarded = useStore((s) => s.settings.onboarded);
   const [show, setShow] = useState(true);
@@ -24,13 +24,11 @@ export function Intro() {
 
 function Logo({ size = 88 }: { size?: number }) {
   const c = useTheme();
-  const s = useSharedValue(0.4);
-  const r = useSharedValue(-25);
+  const s = useSharedValue(0.86);
   useEffect(() => {
-    s.value = withSequence(withSpring(1.12, { damping: 7 }), withSpring(1));
-    r.value = withSpring(0, { damping: 9 });
+    s.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const st = useAnimatedStyle(() => ({ transform: [{ scale: s.value }, { rotate: `${r.value}deg` }] }));
+  const st = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
     <Animated.View style={[{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }, st]}>
       <Text style={{ fontSize: size * 0.5 }}>🏋️</Text>
@@ -81,11 +79,6 @@ function Onboarding() {
   const [name, setName] = useState(savedName ?? '');
   const [sex, setSex] = useState<'hombre' | 'mujer'>();
   const [kg, setKg] = useState('');
-  const wobble = useSharedValue(0);
-  useEffect(() => {
-    wobble.value = withRepeat(withSequence(withTiming(-6, { duration: 700 }), withTiming(6, { duration: 700 })), -1, true);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const wobbleSt = useAnimatedStyle(() => ({ transform: [{ rotate: `${wobble.value}deg` }] }));
 
   const finish = () => {
     buzz(true);
@@ -98,7 +91,7 @@ function Onboarding() {
   const next = () => (step < 2 ? (buzz(), setStep(step + 1)) : finish());
 
   const big = (label: string, emoji: string, on: boolean, onPress: () => void) => (
-    <Tap onPress={onPress} scaleTo={0.94} style={{ flex: 1, aspectRatio: 0.9, borderRadius: 22, backgroundColor: on ? c.accent : c.card, alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 2, borderColor: on ? c.accent : c.separator }}>
+    <Tap onPress={onPress}  style={{ flex: 1, aspectRatio: 0.9, borderRadius: 22, backgroundColor: on ? c.accent : c.card, alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 2, borderColor: on ? c.accent : c.separator }}>
       <Text style={{ fontSize: 44 }}>{emoji}</Text>
       <Text style={{ color: on ? c.onAccent : c.text, fontSize: 18, fontWeight: '800' }}>{label}</Text>
     </Tap>
@@ -107,9 +100,9 @@ function Onboarding() {
   return (
     <Animated.View entering={FadeIn} exiting={FadeOut.duration(300)} accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: c.background, zIndex: 10 }]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, padding: 28, paddingTop: 90, gap: 22 }}>
-        <Animated.View style={[{ alignSelf: 'flex-start' }, wobbleSt]}>
+        <View style={{ alignSelf: 'flex-start' }}>
           <Logo size={64} />
-        </Animated.View>
+        </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {[0, 1, 2].map((i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? c.accent : c.fill }} />)}
         </View>
@@ -145,7 +138,7 @@ function Onboarding() {
             </>
           )}
         </Animated.View>
-        <Animated.View entering={ZoomIn.delay(200)}>
+        <Animated.View entering={FadeIn.delay(200).duration(180)}>
           <Tap onPress={() => canNext && next()} strong={step === 2} style={{ backgroundColor: canNext ? c.accent : c.fill, borderRadius: 18, minHeight: 58, alignItems: 'center', justifyContent: 'center' }} accessibilityState={{ disabled: !canNext }}>
             <Text style={{ color: canNext ? c.onAccent : c.textSecondary, fontSize: 18, fontWeight: '800' }}>
               {step < 2 ? 'Siguiente' : kg ? '¡A entrenar!' : 'Saltar y entrenar'}
@@ -177,7 +170,7 @@ export function ToastHost() {
   if (!msg) return null;
   return (
     <View pointerEvents={msg.undo ? 'box-none' : 'none'} style={{ position: 'absolute', top: 60, left: 16, right: 16, alignItems: 'center', zIndex: 20 }}>
-      <Animated.View key={msg.k} entering={ZoomIn.springify().damping(12)} exiting={FadeOut.duration(250)} style={{ backgroundColor: c.success, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', gap: 8, alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 10, elevation: 6 }}>
+      <Animated.View key={msg.k} entering={FadeIn.duration(180)} exiting={FadeOut.duration(250)} style={{ backgroundColor: c.success, borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', gap: 8, alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 10, elevation: 6 }}>
         <Text style={{ color: '#fff', fontSize: 16, fontWeight: '900' }}>✓</Text>
         <Text numberOfLines={1} style={{ color: '#fff', fontSize: 15, fontWeight: '800', flexShrink: 1 }}>{msg.t}</Text>
         {msg.undo && (

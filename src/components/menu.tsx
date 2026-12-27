@@ -23,9 +23,9 @@ export function MenuHost() {
       <Pressable accessible={false} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end', padding: 10, paddingBottom: bottom + 10 }} onPress={close}>
         <View style={{ backgroundColor: c.card, borderRadius: 14, overflow: 'hidden' }}>
           {title ? <Text style={{ color: c.textSecondary, fontSize: 13, textAlign: 'center', padding: 12 }}>{title}</Text> : null}
-          {options?.map((o) => (
+          {options?.map((o, i) => (
             <Pressable
-              key={o.text}
+              key={i}
               onPress={() => { close(); o.onPress(); }}
               style={({ pressed }) => ({ height: 56, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.separator, backgroundColor: pressed ? c.fill : undefined })}>
               <Text style={{ color: o.destructive ? c.danger : c.accent, fontSize: 18, textAlign: 'center' }}>{o.text}</Text>

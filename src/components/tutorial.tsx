@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { buzz, Tap } from '@/components/tap';
@@ -20,7 +20,7 @@ export function Tutorial() {
 
   const slides = [
     { e: '👋', t: `${g('Bienvenido', 'Bienvenida')}${name ? `, ${name}` : ''}`, d: 'Tu libreta de gym en 30 segundos. Sin cuenta, todo en tu móvil y sin conexión.' },
-    { e: '📅', t: 'Crea tu rutina', d: 'En Entrenar → «Crear mi rutina». Elige los grupos de cada día (Torso, Pierna…) y el catálogo se filtra solo. Busca como lo dices en el gym: «peck deck», «contractora», «press militar máquina».' },
+    { e: '📅', t: 'Crea tu rutina', d: 'En Entrenar → «Crear mi rutina». Marca qué días entrenas y te propongo cómo repartirte y con qué ejercicios. Busca como lo dices en el gym: «peck deck», «contractora», «press militar máquina».' },
     { e: '✍️', t: 'Apunta sin pulsar ✓', d: 'Pon kg y reps y la serie se guarda sola. Para calentar usa «+ Calentamiento» o toca el número de la serie, y usa el botón RIR para decir cuántas te quedaban o «Fallo».' },
     { e: '⏱', t: 'Contador de descanso', d: 'Arranca solo al completar una serie. Cada ejercicio tiene su descanso (toca ⏱ para cambiarlo) y suena cuando toca volver, aunque estés en otra app.' },
     { e: '🔗', t: 'Superseries, por lado y más', d: 'En ••• de cada ejercicio: superserie con el siguiente, apuntar izquierda y derecha, y cómo se apunta el peso: total, por lado o por mano.' },
@@ -36,7 +36,7 @@ export function Tutorial() {
         <Text style={{ color: c.textSecondary, fontSize: 16, fontWeight: '600' }}>Saltar</Text>
       </Pressable>
       <View style={{ flex: 1, justifyContent: 'center', gap: 18 }}>
-        <Animated.Text key={`e${i}`} entering={ZoomIn.springify().damping(11)} style={{ fontSize: 84 }}>{s.e}</Animated.Text>
+        <Animated.Text key={`e${i}`} entering={FadeIn.duration(180)} style={{ fontSize: 84 }}>{s.e}</Animated.Text>
         <Animated.Text key={`t${i}`} entering={FadeInDown.delay(80).duration(350)} style={{ color: c.text, fontSize: 32, fontWeight: '900', letterSpacing: -0.5 }}>{s.t}</Animated.Text>
         <Animated.Text key={`d${i}`} entering={FadeInDown.delay(160).duration(350)} style={{ color: c.textSecondary, fontSize: 18, lineHeight: 26 }}>{s.d}</Animated.Text>
       </View>

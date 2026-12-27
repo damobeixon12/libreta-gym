@@ -37,3 +37,30 @@ export function moveSession(w: { startedAt: number; finishedAt?: number }, p: { 
   const startedAt = d.getTime() > now ? w.startedAt : d.getTime();
   return { startedAt, finishedAt: startedAt + length };
 }
+
+export type Span = 'year' | 'month' | 'week';
+/**
+ * The days (at 00:00) the training calendar shows. Week and year look back from today to the same weekday / date
+ * («desde el martes pasado»); the month is the whole calendar month, from the 1st to its last day.
+ */
+export function daysOf(span: Span, now = Date.now()): number[] {
+  const d = new Date(now);
+  const [y, m, day] = [d.getFullYear(), d.getMonth(), d.getDate()];
+  const from = span === 'year' ? new Date(y - 1, m, day) : span === 'month' ? new Date(y, m, 1) : new Date(y, m, day - 7);
+  const to = span === 'month' ? new Date(y, m + 1, 0) : new Date(y, m, day);
+  const out: number[] = [];
+  // One calendar day at a time, so a clock change never skips or repeats one.
+  for (let i = new Date(from); i <= to; i = new Date(i.getFullYear(), i.getMonth(), i.getDate() + 1)) out.push(i.getTime());
+  return out;
+}
+
+const LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const monthName = (ms: number) => LONG[new Date(ms).getMonth()];
+export const monthShort = (ms: number) => MONTHS[new Date(ms).getMonth()];
+export const dayShort = (ms: number) => DAYS[new Date(ms).getDay()];
+
+/** "0:42:07" for the session clock. */
+export function fmtClock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}

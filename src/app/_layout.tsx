@@ -5,6 +5,7 @@ import { Alert, useColorScheme } from 'react-native';
 import { Intro, ToastHost } from '@/components/intro';
 
 import { MenuHost } from '@/components/menu';
+import { WeighIn } from '@/components/weigh-in';
 import { Tutorial } from '@/components/tutorial';
 import { useTheme } from '@/hooks/use-theme';
 import { onNotificationTap } from '@/lib/notify';
@@ -24,12 +25,15 @@ export default function RootLayout() {
         <Stack.Screen name="workout/[id]" options={{ title: '' }} />
         <Stack.Screen name="exercise/[id]" options={{ title: '' }} />
         <Stack.Screen name="routine/[id]" options={{ title: 'Rutina' }} />
+        <Stack.Screen name="new-routine" options={{ title: 'Nueva rutina', presentation: 'modal' }} />
+        <Stack.Screen name="ask" options={{ title: 'Tu entrenador' }} />
         <Stack.Screen name="picker" options={{ title: 'Ejercicios', presentation: 'modal' }} />
         <Stack.Screen name="new-exercise" options={{ title: 'Nuevo ejercicio', presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ title: 'Ajustes' }} />
         <Stack.Screen name="start" options={{ title: 'Nuevo entrenamiento', presentation: 'modal' }} />
         <Stack.Screen name="results/[id]" options={{ title: '', presentation: 'fullScreenModal', animation: 'fade_from_bottom' }} />
       </Stack>
+      <WeighIn />
       <Tutorial />
       <MenuHost />
       <ToastHost />

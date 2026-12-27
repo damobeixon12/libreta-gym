@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInDown, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { buzz, Tap } from '@/components/tap';
@@ -20,14 +20,14 @@ export function MoodCheck({ onPick }: { onPick: (m: Mood, line: string) => void 
   const name = useStore((s) => s.settings.name);
   return (
     <Animated.View entering={FadeIn} exiting={FadeOut} accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }]}>
-      <Animated.View entering={SlideInDown.springify().damping(16)} style={{ backgroundColor: c.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: bottom + 18, gap: 16 }}>
+      <Animated.View entering={SlideInDown.duration(260)} style={{ backgroundColor: c.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, paddingBottom: bottom + 18, gap: 16 }}>
         <Text style={{ color: c.text, fontSize: 26, fontWeight: '900' }}>¿Cómo estás para el entreno de hoy{name ? `, ${name}` : ''}?</Text>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {OPTIONS.map((o, i) => (
-            <Animated.View key={o.mood} entering={ZoomIn.delay(120 + i * 70).springify()} style={{ flex: 1 }}>
+            <Animated.View key={o.mood} entering={FadeIn.delay(120 + i * 70).duration(180)} style={{ flex: 1 }}>
               <Tap
                 strong={o.mood === 'prime'}
-                scaleTo={0.92}
+                
                 onPress={() => onPick(o.mood, o.line)}
                 accessibilityLabel={`${o.title}: ${o.sub}`}
                 style={{ backgroundColor: c.card, borderRadius: 20, paddingVertical: 18, alignItems: 'center', gap: 4, borderBottomWidth: 4, borderColor: o.color }}>

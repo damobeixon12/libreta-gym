@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, type ScrollViewInstance, Text, TextInput, View } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { showMenu } from '@/components/menu';
 import { useRanks } from '@/components/progress-views';
@@ -13,9 +14,9 @@ import { hasData, isComplete, SetTable } from '@/components/set-table';
 import { WhenEditor } from '@/components/when-editor';
 import { Button, Card, Empty, Input, Screen, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
-import { fmtDate, fmtDuration } from '@/lib/dates';
+import { fmtClock, fmtDate, fmtDuration } from '@/lib/dates';
 import { compareSessions, fmtNum, formatSet, lastPerformance, summarizeSets } from '@/lib/progress';
-import { exerciseName, insertAt, saveCopy, setPref, uid, useExerciseMap, useStore, useWorkouts } from '@/lib/store';
+import { exerciseName, insertAt, saveCopy, setPref, uid, useExerciseMap, useMethod, useStore, useWorkouts } from '@/lib/store';
 import { defaultRange, defaultRest, loadHint, loadLabel, loadModeOf, parseRange, progressionHint, realOrder, sideBalance, sidesOf } from '@/lib/training';
 import type { Exercise, ExPref, LoadMode, SetEntry, TrackMode, Workout, WorkoutExercise } from '@/lib/types';
 
@@ -26,6 +27,19 @@ const LOADS: { k: LoadMode; t: string }[] = [
   { k: 'lado', t: 'Por lado (máquina de dos lados: 15 + 15 → 15)' },
   { k: 'mano', t: 'Por mano (cada mancuerna)' },
 ];
+
+const GAP = 14; // between exercise cards
+
+/** Time since the session started, in the header so it stays in sight while you scroll. */
+function SessionClock({ start }: { start: number }) {
+  const c = useTheme();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <Text accessibilityLabel="Tiempo total de la sesión" style={{ color: c.text, fontSize: 19, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{fmtClock(now - start)}</Text>;
+}
 
 /** Superset labels: consecutive exercises sharing a key → "A1", "A2"… A key used once is ignored. */
 function supersetTags(ex: WorkoutExercise[]) {
@@ -53,7 +67,10 @@ export default function WorkoutScreen() {
   const s = useStore();
   const ranks = useRanks();
   const prefs = useStore((x) => x.exPrefs);
-  const expert = useStore((x) => !!x.settings.expert);
+  const expert = useStore((x) => x.settings.expert);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const moved = useRef<string>(undefined); // exercise just started, waiting to go up to its place
+  const boxes = useRef<Record<string, { y: number; height: number }>>({}); // of each exercise card
 
   if (!w) return <Screen><Empty>Este entrenamiento ya no existe.</Empty></Screen>;
   const editable = !w.demo;
@@ -83,7 +100,13 @@ export default function WorkoutScreen() {
     const next = { ...cur, ...p };
     const done = isComplete(modeOf(e), next, sidesOf(map[e.exerciseId], prefs[e.exerciseId]));
     s.updateSet(w.id, e.id, sid, { ...p, done });
-    if (done && live && !e.sets.some((x) => x.done)) patchEntry(e.id, (x) => ({ ...x, doneAt: Date.now() }));
+    if (done && live && !e.sets.some((x) => x.done)) {
+      patchEntry(e.id, (x) => ({ ...x, doneAt: Date.now() }));
+      if (s.settings.autoOrder) {
+        moved.current = e.id;
+        settle();
+      }
+    }
     if (done && !cur.done && live && s.settings.restEnabled) {
       // Superset: no rest until the last exercise of the group; then the longest rest of the group.
       const i = w.exercises.findIndex((x) => x.id === e.id);
@@ -93,6 +116,28 @@ export default function WorkoutScreen() {
     }
     if (!done && cur.done && live) undoAutoTimer();
   };
+
+  /**
+   * The exercise you start climbs to the place it is being done in. Only once no field has the focus:
+   * moving a field while you type in it would close the keyboard halfway through a number.
+   */
+  const settle = () =>
+    setTimeout(() => {
+      const eid = moved.current;
+      const f = TextInput.State; // react-native-web only has the older name
+      if (!eid || (f.currentlyFocusedInput ? f.currentlyFocusedInput() : f.currentlyFocusedField())) return;
+      moved.current = undefined;
+      const before = useStore.getState().workouts.find((x) => x.id === w.id)?.exercises;
+      const after = before && realOrder(before);
+      if (!before || !after || after.every((e, i) => e === before[i])) return;
+      s.updateWorkout(w.id, (x) => ({ ...x, exercises: after }));
+      // Follow it, leaving the end of the previous card in sight. Added up from the heights: the web never reports a move.
+      setTimeout(() => {
+        const all = after.map((e) => boxes.current[e.id] ?? { y: Infinity, height: 0 });
+        const above = all.slice(0, after.findIndex((e) => e.id === eid)).reduce((n, b) => n + b.height + GAP, 0);
+        scroll.current?.scrollTo({ y: Math.max(0, Math.min(...all.map((b) => b.y)) + above - 70), animated: true });
+      }, 320);
+    }, 150);
 
   const linkNext = (i: number) =>
     s.updateWorkout(w.id, (x) => {
@@ -157,6 +202,7 @@ export default function WorkoutScreen() {
       <Stack.Screen
         options={{
           title: live ? 'Sesión' : fmtDate(w.startedAt),
+          headerTitle: live && s.settings.sessionClock ? () => <SessionClock start={w.startedAt} /> : undefined,
           headerRight: () =>
             editable ? (
               <Pressable onPress={live ? finish : () => router.back()} hitSlop={10}>
@@ -165,7 +211,7 @@ export default function WorkoutScreen() {
             ) : null,
         }}
       />
-      <Screen contentContainerStyle={{ padding: 16, paddingBottom: live ? 120 : 48, gap: 14 }}>
+      <Screen ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: live ? 120 : 48, gap: GAP }}>
         <View style={{ gap: 4 }}>
           <Input value={w.name} editable={editable} onChangeText={(t) => s.updateWorkout(w.id, (x) => ({ ...x, name: t }))} style={{ fontSize: 22, fontWeight: '700', backgroundColor: 'transparent', paddingHorizontal: 0 }} accessibilityLabel="Nombre del entrenamiento" />
           <Txt v="secondary">
@@ -180,8 +226,8 @@ export default function WorkoutScreen() {
         {w.exercises.length === 0 && <Empty>Añade el primer ejercicio para empezar a apuntar series.</Empty>}
 
         {w.exercises.map((e, i) => (
+          <Animated.View key={e.id} layout={LinearTransition.duration(280)} onLayout={(ev) => { boxes.current[e.id] = ev.nativeEvent.layout; }}>
           <ExerciseBlock
-            key={e.id}
             w={w}
             all={all}
             e={e}
@@ -202,7 +248,9 @@ export default function WorkoutScreen() {
             onMove={(d) => move(i, d)}
             onDelete={() => removeEntry(e, i)}
             onRemoveSet={(sid) => removeSet(e, sid)}
+            onBlur={settle}
           />
+          </Animated.View>
         ))}
 
         {editable && (
@@ -229,7 +277,7 @@ export default function WorkoutScreen() {
 }
 
 function ExerciseBlock({
-  w, all, e, editable, name, tier, mode, ex, pref, rest, tag, turn, expert, onLinkNext, onUnlink, onPatchEntry, onSet, onMove, onDelete, onRemoveSet,
+  w, all, e, editable, name, tier, mode, ex, pref, rest, tag, turn, expert, onLinkNext, onUnlink, onPatchEntry, onSet, onMove, onDelete, onRemoveSet, onBlur,
 }: {
   w: Workout; all: Workout[]; e: WorkoutExercise; editable: boolean; name: string; tier?: number; mode: TrackMode;
   ex?: Exercise; pref?: ExPref; rest: number; tag?: string; turn: number; expert: boolean;
@@ -240,6 +288,7 @@ function ExerciseBlock({
   onMove: (d: number) => void;
   onDelete: () => void;
   onRemoveSet: (sid: string) => void;
+  onBlur: () => void;
 }) {
   const c = useTheme();
   const last = lastPerformance(all, e.exerciseId, w);
@@ -255,8 +304,9 @@ function ExerciseBlock({
   const sides = sidesOf(ex, pref) && mode !== 'duration' && mode !== 'distance';
   const topKg = Math.max(0, ...e.sets.filter((x) => !x.warmup).map((x) => x.kg ?? 0));
   const hint = weighted ? loadHint(load, topKg || undefined) : undefined;
-  const range = parseRange(e.planned?.reps) ?? defaultRange(ex);
-  const prog = last && editable ? progressionHint(last.entry.sets, range, ex, load) : undefined;
+  const method = useMethod();
+  const range = parseRange(e.planned?.reps) ?? defaultRange(ex, method);
+  const prog = last && editable ? progressionHint(last.entry.sets, range, ex, load, method.rir[1]) : undefined;
   const balance = sides ? sideBalance(e.sets) ?? (last ? sideBalance(last.entry.sets) : undefined) : undefined;
   const PROG_BG = { subir: c.success, reps: c.accentSoft, mantener: c.fill, bajar: c.warmSoft } as const;
 
@@ -309,7 +359,7 @@ function ExerciseBlock({
             <Txt v="small" style={{ fontWeight: '700' }}>ÚLTIMA · {fmtDate(last.workout.startedAt).toUpperCase()}</Txt>
             {pools.work.map((x) => (
               <View key={x.id} style={{ backgroundColor: c.fill, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                <Text style={{ color: c.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatSet(x, mode)}{x.rir === 0 ? ' · F' : x.rir !== undefined ? ` · ${x.rir}` : ''}</Text>
+                <Text style={{ color: c.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatSet(x, mode)}{x.rir !== undefined ? ` · RIR ${x.rir}` : ''}</Text>
               </View>
             ))}
           </View>
@@ -344,6 +394,7 @@ function ExerciseBlock({
           editable={editable}
           onPatch={onSet}
           onRemove={onRemoveSet}
+          onBlur={onBlur}
           onFill={(st, g) => onSet(st.id, { kg: g.kg, reps: g.reps, seconds: g.seconds, meters: g.meters, rir: st.rir ?? g.rir, ...(sides ? { kgL: g.kgL, repsL: g.repsL ?? g.reps } : null) })}
         />
       )}

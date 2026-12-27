@@ -1,3 +1,4 @@
+import { MATRIX } from '../data/matrix';
 import type { Exercise } from './types';
 
 const STOP_WORDS = new Set(['con', 'en', 'de', 'a', 'al', 'la', 'el', 'del', 'las', 'los']);
@@ -51,7 +52,7 @@ export function searchExercises(list: Exercise[], query: string): SearchHit[] {
   for (const ex of list) {
     const name = matchField(ex.name, terms, last);
     const aliases = (ex.aliases ?? []).map((alias) => matchField(alias, terms, last));
-    const english = (ex.en ?? '').split('/').map((label) => matchField(label.trim(), terms, last));
+    const english = [...(ex.en ?? '').split('/'), ...(MATRIX[ex.id] ?? [])].map((label) => matchField(label.trim(), terms, last));
     const fields = [name, ...aliases, ...english];
     const unmatchedByName = uniqueTerms.filter((term) => !name.matches.has(term));
     if (unmatchedByName.some((term) => !fields.some((field) => field.matches.has(term)))) continue;

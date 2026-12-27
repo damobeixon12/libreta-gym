@@ -3,12 +3,13 @@ import { test } from 'node:test';
 import {
   chartSeries,
   compareSessions,
-  compareWeeks,
   exerciseHistory,
   fmtNum,
+  fmtThousands,
   formatSet,
   lastPerformance,
   summarizeSets,
+  trainedDays,
   weeklySummary,
   weekStart,
 } from '../src/lib/progress.ts';
@@ -213,21 +214,9 @@ test('el intervalo semanal termina el siguiente lunes local incluso si cambia la
   assert.equal(weeklySummary([], {}, start).end, end);
 });
 
-test('la comparación semanal contempla semanas sin sesiones y formatea diferencias y volumen', () => {
-  const empty = weeklySummary([], {}, new Date(2026, 11, 7).getTime());
-  const prev = { ...empty, sessions: 1, workSets: 7, setsByMuscle: { pecho: 3, espalda: 2, gemelos: 1 }, volumeKg: 11500 };
-  const curr = { ...empty, sessions: 2, workSets: 10, setsByMuscle: { pecho: 6, gemelos: 1 }, volumeKg: 12400 };
-
-  assert.deepEqual(compareWeeks(curr, empty), ['No hay datos de la semana anterior para comparar']);
-  assert.deepEqual(compareWeeks(empty, prev), ['Aún no hay sesiones esta semana']);
-  assert.deepEqual(compareWeeks(curr, prev), [
-    '+1 sesión',
-    '+3 series de trabajo',
-    '+3 series de trabajo de pecho',
-    '−2 series de trabajo de espalda',
-    'Volumen: 12.400 kg (+8 % respecto a la semana anterior)',
-  ]);
-  assert.equal(compareWeeks(curr, { ...prev, volumeKg: 0 }).at(-1), 'Volumen: 12.400 kg (0 kg la semana anterior)');
+test('los miles llevan punto', () => {
+  assert.equal(fmtThousands(12400), '12.400');
+  assert.equal(fmtThousands(950.4), '950');
 });
 
 test('compareSessions agrupa el mismo cambio en series consecutivas', () => {
@@ -254,4 +243,15 @@ test('una sesión sin series de trabajo no cuenta como sesión', () => {
   const start = new Date(2026, 11, 7).getTime();
   const empty = [workout('vacía', start, []), workout('calentar', start, [entry('press', [set(20, 10, { warmup: true })])])];
   assert.equal(weeklySummary(empty, {}, start).sessions, 0);
+});
+
+test('un día cuenta como entrenado solo con una sesión terminada y alguna serie efectiva', () => {
+  const at = (d) => new Date(2026, 3, d, 23, 30).getTime();
+  const days = trainedDays([
+    workout('buena', at(1), [entry('x', [set(50, 8)])]),
+    workout('doble', at(1) - 36e5, [entry('x', [set(50, 8)])]),
+    workout('calentando', at(2), [entry('x', [set(20, 10, { warmup: true })])]),
+    workout('abierta', at(3), [entry('x', [set(50, 8)])], { finishedAt: undefined }),
+  ]);
+  assert.deepEqual([...days], ['2026-04-01']);
 });

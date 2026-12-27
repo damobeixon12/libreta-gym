@@ -1,6 +1,8 @@
 import { exerciseHistory, fmtNum } from './progress';
 import { realOrder } from './training';
-import { e1rm, LANDMARKS, setLoad, setVolume, standardFor } from './strength';
+import { FREE } from './method';
+import type { Method, Trainable } from './method';
+import { e1rm, setLoad, setVolume, standardFor } from './strength';
 import type { Profile } from './strength';
 import type { Exercise, Muscle, SetEntry, WeekGoal, Workout } from './types';
 
@@ -31,15 +33,6 @@ export interface WeekCoach {
   improve: string[];
   missedNote?: string;
 }
-
-type MuscleTarget = { mev: number; mavLow: number; mavHigh: number };
-
-export const MUSCLE_TARGETS: Record<Muscle, MuscleTarget> = {
-  ...Object.fromEntries(Object.entries(LANDMARKS).map(([muscle, { mev, mavLow, mavHigh }]) =>
-    [muscle, { mev, mavLow, mavHigh }],
-  )) as Record<Exclude<Muscle, 'cardio'>, MuscleTarget>,
-  cardio: { mev: 0, mavLow: 0, mavHigh: 0 },
-};
 
 const muscleNames: Partial<Record<Muscle, string>> = {
   biceps: 'Bíceps', triceps: 'Tríceps', gluteos: 'Glúteos', cuadriceps: 'Cuádriceps',
@@ -226,7 +219,7 @@ export function sessionResult(w: Workout, all: Workout[], exercisesById: Record<
     volumeKg, volumeChangePct, records, intensity, intensityLabel, intensityWhy, orderNotes, moodNote };
 }
 
-const mainGroups: Muscle[][] = [
+export const mainGroups: Trainable[][] = [
   ['pecho'], ['espalda', 'dorsales'], ['hombros'], ['cuadriceps'], ['gluteos'], ['isquiotibiales'],
 ];
 const isolationStandards = new Set([
@@ -245,8 +238,7 @@ function shiftWeek(start: number, days: number): number {
 
 type MuscleVolume = Partial<Record<Muscle, number>>;
 
-function muscleQuality(volume: number, muscle: Muscle, fraction: number): number {
-  const { mev, mavLow } = MUSCLE_TARGETS[muscle];
+function muscleQuality(volume: number, { mev, mavLow }: Method['landmarks'][Trainable], fraction: number): number {
   const adjusted = volume / fraction;
   return adjusted < mev ? 0.8 * adjusted / mev : 0.8 + 0.2 * Math.min((adjusted - mev) / (mavLow - mev), 1);
 }
@@ -265,7 +257,7 @@ function weeklyBests(workouts: Workout[], exercisesById: Record<string, Exercise
   return bests;
 }
 
-export function weekCoach(workouts: Workout[], exercisesById: Record<string, Exercise>, start: number, goal?: WeekGoal): WeekCoach {
+export function weekCoach(workouts: Workout[], exercisesById: Record<string, Exercise>, start: number, goal?: WeekGoal, { landmarks, rir: [rirMin, rirMax] }: Method = FREE): WeekCoach {
   const demo = workouts.every(workout => workout.demo === true);
   const completed = workouts.filter(workout => workout.finishedAt !== undefined && (workout.demo === true) === demo);
   const end = shiftWeek(start, 7);
@@ -280,7 +272,7 @@ export function weekCoach(workouts: Workout[], exercisesById: Record<string, Exe
   const focus = goal?.focus ?? 'musculo';
   const fraction = Math.min(1, sessions / Math.max(1, goal?.days ?? sessions));
   const byMuscle: MuscleVolume = {};
-  const direct = new Set<Muscle>();
+  const direct = new Set<Trainable>();
   const muscleSets: SetEntry[] = [];
   let heavy = 0;
   let repSets = 0;
@@ -317,7 +309,7 @@ export function weekCoach(workouts: Workout[], exercisesById: Record<string, Exe
   else if (workSets) highlights.push(`${formatSets(workSets)} de trabajo esta semana`);
 
   // Músculo: 70 % volumen medio de los músculos trabajados de forma directa
-  // (MEV vale 0,8 y MAV bajo vale 1) y 30 % esfuerzo, con RIR 1–3 como referencia.
+  // (MEV vale 0,8 y MAV bajo vale 1) y 30 % esfuerzo, con el RIR del método (1–3, o 1–2 en modo Focus) como referencia.
   // Fuerza: 75 % proporción de series pesadas (tope al 60 %) y 25 % básicos que
   // mejoran su mejor 1RM estimado frente a la semana previa. Sin comparación, pesa solo lo entrenado.
   // Mantener: media de cobertura del 50 % del MEV de los grupos principales.
@@ -337,7 +329,7 @@ export function weekCoach(workouts: Workout[], exercisesById: Record<string, Exe
     if (comparable.length && !improved.length) improve.push('Repite un básico la próxima semana y registra carga, repeticiones y RIR para seguir su evolución.');
   } else if (focus === 'mantener') {
     const coverage = mainGroups.map(group => Math.max(...group.map(muscle =>
-      Math.min((byMuscle[muscle] ?? 0) / (MUSCLE_TARGETS[muscle].mev * 0.5 * fraction), 1),
+      Math.min((byMuscle[muscle] ?? 0) / (landmarks[muscle].mev * 0.5 * fraction), 1),
     )));
     quality = coverage.reduce((sum, value) => sum + value, 0) / coverage.length;
     const covered = coverage.filter(value => value >= 1).length;
@@ -347,26 +339,27 @@ export function weekCoach(workouts: Workout[], exercisesById: Record<string, Exe
     });
   } else if (direct.size) {
     const trained = [...direct];
-    const volumeQuality = trained.reduce((sum, muscle) => sum + muscleQuality(byMuscle[muscle] ?? 0, muscle, fraction), 0) / trained.length;
+    const volumeQuality = trained.reduce((sum, muscle) => sum + muscleQuality(byMuscle[muscle] ?? 0, landmarks[muscle], fraction), 0) / trained.length;
     const effortQuality = muscleSets.reduce((sum, { rir }) => {
       if (rir === undefined) return sum + 0.65;
       if (rir === 0) return sum + 0.85;
-      if (rir <= 3) return sum + 1;
+      if (rir <= rirMax) return sum + 1;
+      if (rir === 3) return sum + 0.85;
       return sum + (rir <= 4 ? 0.6 : 0.25);
     }, 0) / muscleSets.length;
     quality = 0.7 * volumeQuality + 0.3 * effortQuality;
-    const best = trained.filter(muscle => (byMuscle[muscle] ?? 0) >= MUSCLE_TARGETS[muscle].mev)
+    const best = trained.filter(muscle => (byMuscle[muscle] ?? 0) >= landmarks[muscle].mev)
       .sort((a, b) => (byMuscle[b] ?? 0) - (byMuscle[a] ?? 0))[0];
     if (best) highlights.push(`${muscleName(best)} llegó al mínimo de referencia con ${formatSets(byMuscle[best] ?? 0, true)}`);
 
-    const low = trained.filter(muscle => (byMuscle[muscle] ?? 0) < MUSCLE_TARGETS[muscle].mev)
-      .sort((a, b) => (byMuscle[a] ?? 0) / MUSCLE_TARGETS[a].mev - (byMuscle[b] ?? 0) / MUSCLE_TARGETS[b].mev);
+    const low = trained.filter(muscle => (byMuscle[muscle] ?? 0) < landmarks[muscle].mev)
+      .sort((a, b) => (byMuscle[a] ?? 0) / landmarks[a].mev - (byMuscle[b] ?? 0) / landmarks[b].mev);
     for (const muscle of low.slice(0, 3)) {
-      const { mev, mavLow } = MUSCLE_TARGETS[muscle];
+      const { mev, mavLow } = landmarks[muscle];
       improve.push(`${muscleName(muscle)} lleva ${formatSets(byMuscle[muscle] ?? 0, true)}. Si recuperas bien, apunta a ${mev}–${mavLow} por semana.`);
     }
     if (logged && closeSets / logged < 0.25 && effortQuality < 0.8) {
-      improve.push(`${closeSets} de ${formatSets(logged)} registradas a RIR ≤ 2. Prueba a dejar 2–3 repeticiones en recámara en las últimas series.`);
+      improve.push(`${closeSets} de ${formatSets(logged)} registradas a RIR ≤ 2. Prueba a dejar ${rirMin}–${rirMax} repeticiones en recámara en las últimas series.`);
     }
   }
 

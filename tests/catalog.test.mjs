@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EXERCISES } from '../src/data/exercises.ts';
+import { inMatrix, MATRIX } from '../src/data/matrix.ts';
+import { searchExercises } from '../src/lib/search.ts';
 
 const MUSCLES = [
   'pecho', 'espalda', 'dorsales', 'trapecio', 'hombros', 'biceps', 'triceps',
@@ -113,4 +115,16 @@ test('hay al menos 15 ejercicios con bandas y 12 con kettlebell', () => {
 
   assert.ok(bandCount >= 15, `Solo hay ${bandCount} ejercicios con bandas`);
   assert.ok(kettlebellCount >= 12, `Solo hay ${kettlebellCount} ejercicios con kettlebell`);
+});
+
+test('cada máquina Matrix lleva a ejercicios que existen y ninguna máquina de fuerza nueva se queda sin ellos', () => {
+  const ids = new Set(EXERCISES.map(({ id }) => id));
+  for (const id of Object.keys(MATRIX)) assert.ok(ids.has(id), `Matrix apunta a un ejercicio que no existe: ${id}`);
+  assert.ok(MATRIX['remo-barra-t-maquina-agarre-estrecho'].includes('Matrix Magnum T-bar Row'));
+  assert.equal(EXERCISES.find(({ id }) => id === 'remo-barra-t-maquina-agarre-ancho').muscles[0], 'espalda');
+  assert.equal(EXERCISES.find(({ id }) => id === 'remo-barra-t-maquina-agarre-estrecho').muscles[0], 'dorsales');
+  assert.ok(searchExercises(EXERCISES, 'matrix').length >= 80);
+  assert.ok(searchExercises(EXERCISES, 'matrix remo').every(({ ex }) => MATRIX[ex.id]));
+  assert.ok(inMatrix({ id: 'face-pull-cuerda', equipment: 'polea' }));
+  assert.ok(!inMatrix({ id: 'flexiones', equipment: 'peso_corporal' }));
 });

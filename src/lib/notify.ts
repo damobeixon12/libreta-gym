@@ -51,6 +51,12 @@ export function cancelNotify(id: string) {
 }
 
 export const REST_ID = 'rest';
+/** Wake-up calls when the rest runs to twice its time: three, two seconds apart. */
+export const NAGS: { id: string; after: number; title: string; body: string }[] = [
+  { id: 'rest-nag-1', after: 0, title: '¡Espabila! 👀', body: 'Llevas el doble de descanso.' },
+  { id: 'rest-nag-2', after: 2, title: 'Que te enfrías 🥶', body: 'Venga, la siguiente serie.' },
+  { id: 'rest-nag-3', after: 4, title: 'Última llamada 📣', body: 'O sigues o terminas la sesión.' },
+];
 export const recapId = (workoutId: string) => `recap-${workoutId}`;
 
 /** Calls fn with the data of a tapped notification (including the one that opened the app). */

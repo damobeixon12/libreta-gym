@@ -43,7 +43,7 @@ const STANDARDS: Record<string, Standard> = {
     hombre: [0.22, 0.33, 0.46, 0.55, 0.65, 0.74, 0.83, 0.94], mujer: [0.12, 0.18, 0.27, 0.33, 0.39, 0.45, 0.52, 0.60],
   },
   chestMachine: {
-    label: 'Press de pecho en máquina', equipment: 'maquina', id: /^press-pecho-(?:inclinado-)?maquina$/,
+    label: 'Press de pecho en máquina', equipment: 'maquina', id: /^press-pecho-(?:inclinado-)?maquina(?:-discos)?$/,
     hombre: [0.42, 0.65, 0.92, 1.12, 1.32, 1.52, 1.77, 2.02], mujer: [0.24, 0.38, 0.55, 0.68, 0.80, 0.94, 1.11, 1.29],
   },
   benchSmith: {
@@ -59,7 +59,7 @@ const STANDARDS: Record<string, Standard> = {
     hombre: [0.17, 0.26, 0.37, 0.45, 0.53, 0.61, 0.70, 0.80], mujer: [0.13, 0.19, 0.26, 0.31, 0.35, 0.42, 0.48, 0.60],
   },
   overheadMachine: {
-    label: 'Press de hombros en máquina', equipment: 'maquina', id: /^press-hombros-(?:maquina|multipower)$/,
+    label: 'Press de hombros en máquina', equipment: 'maquina', id: /^press-hombros-(?:maquina(?:-discos)?|multipower)$/,
     hombre: [0.30, 0.46, 0.66, 0.80, 0.95, 1.10, 1.26, 1.44], mujer: [0.17, 0.26, 0.38, 0.47, 0.56, 0.66, 0.78, 0.91],
   },
   squat: {
@@ -103,7 +103,7 @@ const STANDARDS: Record<string, Standard> = {
     hombre: [0.23, 0.34, 0.47, 0.56, 0.66, 0.76, 0.87, 0.99], mujer: [0.13, 0.19, 0.27, 0.33, 0.39, 0.46, 0.54, 0.63],
   },
   rowMachine: {
-    label: 'Remo en máquina', equipment: 'maquina', id: /^remo-(?:horizontal-maquina-apoyo-pecho|barra-t-apoyo-pecho|(?:alto|bajo)-maquina-palanca)$/,
+    label: 'Remo en máquina', equipment: 'maquina', id: /^remo-(?:horizontal-maquina-apoyo-pecho|sentado-maquina-discos|maquina-codos-pegados|barra-t-(?:apoyo-pecho|maquina)(?:-agarre-(?:ancho|estrecho))?|(?:alto|bajo)-maquina-palanca)$/,
     hombre: [0.42, 0.64, 0.92, 1.10, 1.31, 1.53, 1.76, 2.01], mujer: [0.24, 0.37, 0.54, 0.65, 0.78, 0.92, 1.07, 1.24],
   },
   rowCable: {
@@ -143,11 +143,11 @@ const STANDARDS: Record<string, Standard> = {
     hombre: [0.18, 0.28, 0.40, 0.49, 0.59, 0.70, 0.82, 0.96], mujer: [0.10, 0.16, 0.23, 0.29, 0.35, 0.42, 0.50, 0.60],
   },
   lateralDumbbell: {
-    label: 'Elevaciones laterales (por mano)', equipment: 'mancuernas', id: /^elevaciones-laterales-mancuernas$/,
+    label: 'Elevaciones laterales (por mano)', equipment: 'mancuernas', id: /^elevaciones-laterales-(?:sentado-)?mancuernas$/,
     hombre: [0.05, 0.09, 0.14, 0.17, 0.21, 0.25, 0.30, 0.36], mujer: [0.03, 0.05, 0.08, 0.10, 0.13, 0.15, 0.19, 0.23],
   },
   legExtension: {
-    label: 'Extensión de cuádriceps en máquina', equipment: 'maquina', id: /^extension-cuadriceps-maquina$/,
+    label: 'Extensión de cuádriceps en máquina', equipment: 'maquina', id: /^extension-cuadriceps-(?:reclinado-)?maquina$/,
     hombre: [0.35, 0.53, 0.76, 0.92, 1.10, 1.28, 1.48, 1.72], mujer: [0.25, 0.38, 0.55, 0.67, 0.81, 0.95, 1.10, 1.28],
   },
   legCurl: {
@@ -187,7 +187,7 @@ const MAX_REPS_WITH_RIR = 15;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 const RANK_DAYS = 120;
-const REPORT_BODYWEIGHT = 75;
+export const REPORT_BODYWEIGHT = 75;
 
 export function e1rm(load: number, reps: number, rir?: number): number {
   const reserve = rir ?? 0;
@@ -265,7 +265,7 @@ function counts(set: SetEntry): boolean {
   return set.done === true && !set.warmup;
 }
 
-function bestEstimate(sets: SetEntry[], ex: Exercise, bodyweight: number): number {
+export function bestEstimate(sets: SetEntry[], ex: Exercise, bodyweight: number): number {
   let best = 0;
   for (const set of sets) {
     if (!counts(set) || set.reps === undefined) continue;
@@ -425,12 +425,15 @@ function monthlyScore(muscles: MuscleVolume[], trends: ExerciseTrend[], exercise
   return totalWeight > 0 ? weightedProgress / totalWeight : undefined;
 }
 
-export function hypertrophyReport(workouts: Workout[], exercisesById: Record<string, Exercise>, now = Date.now(), weeks = 6): HypertrophyReport {
+export function hypertrophyReport(workouts: Workout[], exercisesById: Record<string, Exercise>, now = Date.now(), weeks = 6, targets = LANDMARKS): HypertrophyReport {
   const from = now - weeks * WEEK_MS;
   const sessions = new Map<string, SessionEstimate[]>();
   const setsByExercise = new Map<string, number>();
   const setsByMuscle: Partial<Record<Muscle, number>> = {};
   const weeksWithData = new Set<number>();
+  // Someone who started 2 weeks ago is judged by those 2 weeks, not by empty ones.
+  const first = Math.min(now, ...windowWorkouts(workouts, -Infinity, now).map(workout => workout.startedAt));
+  const span = Math.min(weeks, Math.max(1, Math.ceil((now - first) / WEEK_MS)));
 
   for (const workout of windowWorkouts(workouts, from, now)) {
     const bestInSession = new Map<string, number>();
@@ -461,14 +464,14 @@ export function hypertrophyReport(workouts: Workout[], exercisesById: Record<str
 
   const exercises: ExerciseTrend[] = [];
   for (const [id, history] of sessions) {
-    const trend = exerciseTrend(exercisesById[id], history, (setsByExercise.get(id) ?? 0) / weeks);
+    const trend = exerciseTrend(exercisesById[id], history, (setsByExercise.get(id) ?? 0) / span);
     if (trend) exercises.push(trend);
   }
   exercises.sort((a, b) => b.perWeekPct - a.perWeekPct);
 
   const muscles: MuscleVolume[] = (Object.keys(LANDMARKS) as (keyof typeof LANDMARKS)[]).map(muscle => {
-    const effectiveSets = (setsByMuscle[muscle] ?? 0) / weeks;
-    const landmarks = LANDMARKS[muscle];
+    const effectiveSets = (setsByMuscle[muscle] ?? 0) / span;
+    const landmarks = targets[muscle];
     return { muscle, effectiveSets, ...landmarks, status: volumeStatus(effectiveSets, landmarks) };
   });
   muscles.sort((a, b) => b.effectiveSets - a.effectiveSets);

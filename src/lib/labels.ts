@@ -1,4 +1,4 @@
-import type { Equipment, Muscle, TrackMode } from '@/lib/types';
+import type { Equipment, Muscle, TrackMode } from './types';
 
 export const MUSCLES: Record<Muscle, string> = {
   pecho: 'Pecho',

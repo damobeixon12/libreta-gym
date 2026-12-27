@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EXERCISES } from '../src/data/exercises.ts';
-import { MUSCLE_TARGETS, sessionResult, weekCoach } from '../src/lib/coach.ts';
+import { sessionResult, weekCoach } from '../src/lib/coach.ts';
 
 const byId = Object.fromEntries(EXERCISES.map(exercise => [exercise.id, exercise]));
 const bench = 'press-banca-barra';
@@ -109,8 +109,6 @@ test('dos días con buenas series puntúan bien de cuatro previstos y señalan e
   assert.doesNotMatch(result.missedNote, /racha/i);
   assert.ok(result.improve.some(line => line.includes('Pecho') && line.includes('5 series efectivas')));
   assert.ok(result.highlights.length <= 3);
-  assert.deepEqual(MUSCLE_TARGETS.pecho, { mev: 8, mavLow: 12, mavHigh: 20 });
-  assert.deepEqual(MUSCLE_TARGETS.cardio, { mev: 0, mavLow: 0, mavHigh: 0 });
   assert.equal(weekCoach(workouts, byId, start).score,
     weekCoach(workouts, byId, start, { focus: 'musculo', days: 2 }).score);
 });

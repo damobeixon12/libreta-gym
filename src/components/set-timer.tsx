@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, Vibration, View } from 'react-native';
-import Animated, { FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeOut, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
@@ -8,7 +8,7 @@ import { buzz } from '@/components/tap';
 import { useTheme } from '@/hooks/use-theme';
 import { prepareAlarm, ringIn, stopAlarm } from '@/lib/alarm';
 import { hideIsland, showIsland } from '@/lib/island';
-import { cancelNotify, notifyIn, REST_ID, restOnScreen } from '@/lib/notify';
+import { cancelNotify, NAGS, notifyIn, REST_ID, restOnScreen } from '@/lib/notify';
 import { useStore } from '@/lib/store';
 
 /**
@@ -23,17 +23,28 @@ hideIsland(); // the count does not survive a restart, but the island from a kil
 export function startTimer(manual: boolean, limit?: number) {
   const max = limit ?? useTimer.getState().limit ?? useStore.getState().settings.restSeconds;
   const start = Date.now();
-  const sound = useStore.getState().settings.restSound;
+  const { restSound: sound, restVolume, restNag } = useStore.getState().settings;
   useTimer.setState({ start, manual, limit: max });
-  if (sound) ringIn(max);
+  if (sound) ringIn(max, restVolume);
   else stopAlarm();
   showIsland(start, max);
   // Fixed id: replaces any pending rest alarm, and stopTimer can cancel it even after an app restart.
   notifyIn(REST_ID, max, 'Descanso hecho ⏱', 'A por la siguiente serie. No risk, no win.', { kind: 'rest' }, sound);
+  for (const n of NAGS) {
+    if (restNag) notifyIn(n.id, max * 2 + n.after, n.title, n.body, undefined, sound);
+    else cancelNotify(n.id);
+  }
+}
+
+/** Plays the chime to hear how loud it is; during a rest it only changes the volume, or that rest would end in silence. */
+export function tryVolume(volume: number) {
+  if (useTimer.getState().start) prepareAlarm().volume = volume;
+  else ringIn(0, volume);
 }
 
 export function stopTimer() {
   cancelNotify(REST_ID);
+  for (const n of NAGS) cancelNotify(n.id);
   stopAlarm();
   hideIsland();
   useTimer.setState({ start: undefined, manual: false });
@@ -100,7 +111,7 @@ export function SetTimer({ fresh }: { fresh: boolean }) {
   if (!start) {
     if (fresh && !hideIntro)
       return (
-        <Animated.View entering={ZoomIn.springify().damping(13)} exiting={FadeOut} style={[pos, { left: 14, flexDirection: 'row', alignItems: 'center', backgroundColor: c.accent, borderRadius: 20, paddingLeft: 18, ...shadow }]}>
+        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut} style={[pos, { left: 14, flexDirection: 'row', alignItems: 'center', backgroundColor: c.accent, borderRadius: 20, paddingLeft: 18, ...shadow }]}>
           <Pressable style={{ flex: 1, paddingVertical: 14 }} onPress={() => (buzz(true), startTimer(true))} accessibilityRole="button">
             <Text style={{ color: c.onAccent, fontSize: 17, fontWeight: '900' }}>⏱  Empezar contador</Text>
             <Text style={{ color: c.onAccent, opacity: 0.85, fontSize: 13 }}>Mide tu descanso. Avisa a los {mmss(max)} con sonido y vibración.</Text>
@@ -111,7 +122,7 @@ export function SetTimer({ fresh }: { fresh: boolean }) {
         </Animated.View>
       );
     return (
-      <Animated.View entering={ZoomIn} style={[pos, shadow]}>
+      <Animated.View entering={FadeIn.duration(180)} style={[pos, shadow]}>
         <Pressable onPress={() => (buzz(), startTimer(true))} accessibilityLabel="Empezar a contar el descanso" style={{ height: 50, borderRadius: 25, paddingHorizontal: 18, backgroundColor: c.card, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={{ fontSize: 18 }}>⏱</Text>
           <Text style={{ color: c.accent, fontSize: 16, fontWeight: '800' }}>Contar</Text>
@@ -122,7 +133,7 @@ export function SetTimer({ fresh }: { fresh: boolean }) {
 
   const p = Math.min(1, secs / max);
   return (
-    <Animated.View entering={ZoomIn.springify().damping(14)} style={[pos, shadow, pulseSt, { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: over ? c.warm : c.card, borderRadius: 26, padding: 5 }]} accessibilityLiveRegion="polite">
+    <Animated.View entering={FadeIn.duration(180)} style={[pos, shadow, pulseSt, { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: over ? c.warm : c.card, borderRadius: 26, padding: 5 }]} accessibilityLiveRegion="polite">
       <Pressable onPress={() => (buzz(true), stopTimer())} accessibilityLabel={over ? 'Voy a por la serie' : 'Parar contador'} style={{ paddingHorizontal: 12, paddingVertical: 4, minWidth: 96 }}>
         <Text style={{ color: over ? '#fff' : c.textSecondary, fontSize: 11, fontWeight: '800' }}>{over ? '¡VOY! · TOCA' : 'DESCANSO'}</Text>
         <Text style={{ color: over ? '#fff' : c.text, fontSize: 24, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{mmss(secs)}</Text>

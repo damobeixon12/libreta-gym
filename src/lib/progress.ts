@@ -1,3 +1,4 @@
+import { isoDate } from './dates';
 import { setVolume } from './strength';
 import type { Exercise, Muscle, SetEntry, TrackMode, Workout, WorkoutExercise } from './types';
 
@@ -387,52 +388,10 @@ export function weeklySummary(workouts: Workout[], exercisesById: Record<string,
   return summary;
 }
 
-const muscleNames: Partial<Record<Muscle, string>> = {
-  biceps: 'bíceps',
-  triceps: 'tríceps',
-  gluteos: 'glúteos',
-  cuadriceps: 'cuádriceps',
-};
+/** 12400 → "12.400". */
+export const fmtThousands = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
-function signed(n: number): string {
-  if (n === 0) return '0';
-  return `${n > 0 ? '+' : '−'}${fmtNum(Math.abs(n))}`;
-}
-
-function volumeNumber(n: number): string {
-  const [whole = '', fraction] = fmtNum(Number(n.toPrecision(15))).split(',');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${fraction ? `,${fraction}` : ''}`;
-}
-
-export function compareWeeks(curr: WeekSummary, prev: WeekSummary): string[] {
-  if (prev.sessions === 0) return ['No hay datos de la semana anterior para comparar'];
-  if (curr.sessions === 0) return ['Aún no hay sesiones esta semana'];
-
-  const sessions = curr.sessions - prev.sessions;
-  const workSets = curr.workSets - prev.workSets;
-  const phrases = [
-    sessions ? `${signed(sessions)} ${Math.abs(sessions) === 1 ? 'sesión' : 'sesiones'}` : 'Mismo número de sesiones',
-    workSets ? `${signed(workSets)} ${Math.abs(workSets) === 1 ? 'serie' : 'series'} de trabajo` : 'Mismo número de series de trabajo',
-  ];
-
-  const muscles = new Set([...Object.keys(curr.setsByMuscle), ...Object.keys(prev.setsByMuscle)] as Muscle[]);
-  const muscleChanges = [...muscles]
-    .map(muscle => ({ muscle, delta: (curr.setsByMuscle[muscle] ?? 0) - (prev.setsByMuscle[muscle] ?? 0) }))
-    .filter(({ delta }) => delta !== 0)
-    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
-    .slice(0, 4);
-
-  for (const { muscle, delta } of muscleChanges) {
-    phrases.push(`${signed(delta)} ${Math.abs(delta) === 1 ? 'serie' : 'series'} de trabajo de ${muscleNames[muscle] ?? muscle}`);
-  }
-
-  const volume = `Volumen: ${volumeNumber(curr.volumeKg)} kg`;
-  if (prev.volumeKg === 0) {
-    phrases.push(`${volume} (0 kg la semana anterior)`);
-  } else {
-    const percent = (curr.volumeKg - prev.volumeKg) / prev.volumeKg * 100;
-    const rounded = Math.sign(percent) * Math.round(Math.abs(percent));
-    phrases.push(`${volume} (${signed(rounded)} % respecto a la semana anterior)`);
-  }
-  return phrases;
+/** Days (YYYY-MM-DD) with a finished session that has at least one work set. */
+export function trainedDays(workouts: Workout[]): Set<string> {
+  return new Set(workouts.filter(w => w.finishedAt !== undefined && w.exercises.some(e => e.sets.some(counts))).map(w => isoDate(w.startedAt)));
 }

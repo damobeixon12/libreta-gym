@@ -2,7 +2,16 @@
   "expo": {
     "name": "Libreta Gym",
     "slug": "libreta-gym",
-    "version": "1.5.0",
+    "version": "1.6.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/00e44fdf-8829-4cbb-98a6-edb6f98ac97a",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "libretagym",
@@ -10,7 +19,7 @@
     "ios": {
       "bundleIdentifier": "com.libretagym.app",
       "supportsTablet": false,
-      "buildNumber": "6"
+      "buildNumber": "7"
     },
     "android": {
       "adaptiveIcon": {
@@ -21,7 +30,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.libretagym.app",
-      "versionCode": 6
+      "versionCode": 7
     },
     "web": {
       "output": "static",
@@ -61,6 +70,14 @@
         {
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Para elegir tus fotos de progreso. Se quedan en tu móvil.",
+          "cameraPermission": "Para hacer tus fotos de progreso. Se quedan en tu móvil.",
+          "microphonePermission": false
         }
       ],
       "./modules/rest-island/plugin.js"

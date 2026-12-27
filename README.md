@@ -25,8 +25,14 @@ Tus entrenos solo se guardan en tu móvil. La app hace una copia automática al 
 | `src/app/workout/[id].tsx` | Libreta de la sesión (también edita entrenamientos pasados) |
 | `src/app/exercise/[id].tsx` | Historial, gráficas y comparación de un ejercicio |
 | `src/app/picker.tsx`, `new-exercise.tsx` | Catálogo, buscador, filtros, favoritos, ejercicios propios |
-| `src/app/routine/[id].tsx` | Editor de rutinas por días |
-| `src/data/exercises.ts` | Catálogo (357 ejercicios, ES + EN + nombres de gimnasio en `aliases`) |
+| `src/app/new-routine.tsx` | Rutina nueva: días, división y ejercicios propuestos |
+| `src/app/routine/[id].tsx` | Editor de rutinas: semana, sesiones y series por músculo |
+| `src/app/ask.tsx`, `src/lib/ask.ts` | Tu entrenador: preguntas contestadas en el móvil con tus datos |
+| `src/data/help.ts` | Ayuda sobre la propia app; actualízala al cambiar una pantalla |
+| `src/lib/plan.ts` | Divisiones, reparto por días, propuestas y qué toca hoy |
+| `src/data/exercises.ts` | Catálogo (415 ejercicios, ES + EN + nombres de gimnasio en `aliases`) |
+| `src/data/matrix.ts` | Máquinas de Matrix Fitness y los ejercicios que se hacen en cada una |
+| `src/lib/method.ts`, `insights.ts` | Modo Focus (objetivos de series, reps y RIR) y análisis automático del historial |
 | `src/lib/search.ts` | Buscador que entiende jerga («press militar», «contractora», «peck deck») |
 | `src/lib/coach.ts` | Resultados de la sesión (exigencia 0-100, récords) y nota semanal según objetivo |
 | `src/lib/notify.ts` | Notificaciones locales: fin de descanso y recap 10-20 min tras entrenar |
@@ -38,6 +44,8 @@ Tus entrenos solo se guardan en tu móvil. La app hace una copia automática al 
 | `modules/rest-island/` | Contador en la isla dinámica (módulo nativo + extensión de iOS, sin App Group para que SideStore pueda firmarla) |
 | `src/components/intro.tsx` | Registro inicial (nombre, sexo, peso), entrada animada, toasts |
 | `src/lib/progress.ts` | Lógica pura: resúmenes, comparaciones, resumen semanal |
+| `src/lib/apply.ts` | «Aplicar»: convierte un consejo en cambios de la rutina; semana suave |
+| `src/components/measures.tsx`, `photos.tsx`, `src/lib/body.ts`, `photos.ts` | Medidas y fotos de progreso (archivos en `Documents/fotos`, fuera de las copias) |
 | `src/lib/strength.ts` | Rangos de fuerza (Hierro → Top 1 %) e índice de hipertrofia |
 | `src/components/body-map.tsx` | Mapa muscular frontal/posterior coloreado por rango |
 | `src/lib/store.ts` | Estado + guardado automático (SQLite key-value en el móvil) y una copia diaria en `Documents/copias` (las 7 últimas) |
@@ -56,7 +64,7 @@ npm test                # tests de catálogo, buscador, rangos, coach y training
 
 ## APK para Android
 
-Para compilar en la nube con tu cuenta de Expo, quita antes `owner` y `extra.eas` de `app.json` y ejecuta `npx eas-cli@latest init`.
+Para compilar en la nube con tu cuenta de Expo, quita antes `owner`, `updates` y `extra.eas` de `app.json` y ejecuta `npx eas-cli@latest init`.
 
 En la nube (no necesita Android Studio):
 
@@ -96,6 +104,16 @@ npx eas-cli@latest build -p ios --profile isla
 ```
 
 En un Mac también: `npx expo run:ios`. El identificador es `com.libretagym.app` (cámbialo en `app.json` si lo necesitas).
+
+## Actualizaciones
+
+La app busca actualizaciones al abrirse (EAS Update) y las pone la siguiente vez que se abre. Llegan igual a Android y a iPhone, también con la app instalada por cable. Para publicar una:
+
+```bash
+npx eas-cli@latest update --channel production --environment production --message "Qué cambia"
+```
+
+Solo sirve para cambios de JavaScript, textos, imágenes y sonidos. Si cambia la parte nativa (una librería con código nativo, permisos, iconos, `modules/` o `plugins` de `app.json`), sube `version`, compila otra vez y publica la app en Releases: quien pulse «Buscar actualizaciones» en Ajustes verá el enlace. Una actualización solo llega a las apps con su misma `version`.
 
 ## Rangos e hipertrofia
 

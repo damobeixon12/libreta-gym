@@ -18,10 +18,12 @@ export function prepareAlarm() {
   return player;
 }
 
-export async function ringIn(seconds: number) {
+/** `volume` 0–1: on top of the phone's own volume. */
+export async function ringIn(seconds: number, volume: number) {
   const p = prepareAlarm();
   const mine = ++turn;
   p.pause();
+  p.volume = volume;
   // shortcut: rests over 300 s only get the notification sound, lengthen the file if the app ever offers them.
   if (seconds > SILENCE) return;
   try {

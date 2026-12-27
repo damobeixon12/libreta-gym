@@ -1,124 +1,82 @@
 import { router } from 'expo-router';
-import { type ReactNode, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useMemo } from 'react';
+import { Text, View } from 'react-native';
 
-import { BodyWeightCard } from '@/components/body-weight';
 import { RankBadge } from '@/components/rank-badge';
 import { Tap } from '@/components/tap';
-import { Button, Card, Empty, Txt } from '@/components/ui';
-import { WeekCoachView } from '@/components/week-coach';
+import { Button, Card, Details, Empty, Row, Txt } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
+import { fmtDate } from '@/lib/dates';
 import { MUSCLES } from '@/lib/labels';
-import { exerciseHistory, fmtNum, weekStart } from '@/lib/progress';
-import { useExerciseMap, useProfile, useWorkouts } from '@/lib/store';
-import { e1rm, exerciseRank, hypertrophyReport, loadModeOf, nextRankText, setLoad, TIERS, type Profile, type RankInfo } from '@/lib/strength';
-import type { Exercise, Workout } from '@/lib/types';
+import { exerciseHistory, fmtNum } from '@/lib/progress';
+import { useExerciseMap, useMethod, useProfile, useWorkouts } from '@/lib/store';
+import { e1rm, exerciseRank, hypertrophyReport, loadModeOf, nextRankText, setLoad, TIERS, type MuscleVolume, type Profile, type RankInfo } from '@/lib/strength';
+import type { Exercise, Muscle, Workout } from '@/lib/types';
 
 const pct = (n: number, d = 1) => `${n > 0 ? '+' : ''}${fmtNum(Math.round(n * 10 ** d) / 10 ** d)} %`;
 
-/** Spreadsheet-style grid: fixed column widths, hairline borders, zebra rows. */
-function Grid({ cols, rows }: { cols: { label: string; width: number; align?: 'left' | 'right' | 'center' }[]; rows: ReactNode[][] }) {
+const STATUS: Record<MuscleVolume['status'], { text: string; color: string }> = {
+  'sin datos': { text: 'Sin series', color: '#8A8F98' }, 'por debajo': { text: 'Poco', color: '#E5484D' }, mantenimiento: { text: 'Mantiene', color: '#F2A33A' },
+  'óptimo': { text: 'Bien', color: '#30A46C' }, alto: { text: 'Mucho', color: '#A66BFF' },
+};
+
+/** Weekly sets of a muscle against its recommended range (the lighter stretch of the track). */
+export function MuscleBar({ muscle, sets, status }: { muscle: Muscle; sets: number; status?: MuscleVolume['status'] }) {
   const c = useTheme();
-  const cell = (content: ReactNode, i: number, header = false) => (
-    <View key={i} style={{ width: cols[i].width, paddingHorizontal: 8, paddingVertical: 9, borderRightWidth: StyleSheet.hairlineWidth, borderColor: c.separator, justifyContent: 'center' }}>
-      {typeof content === 'string' || typeof content === 'number' ? (
-        <Text numberOfLines={2} style={{ color: header ? c.textSecondary : c.text, fontSize: header ? 11 : 14, fontWeight: header ? '800' : '500', textAlign: cols[i].align ?? 'right', fontVariant: ['tabular-nums'] }}>
-          {content}
-        </Text>
-      ) : (
-        content
-      )}
-    </View>
-  );
+  const { landmarks } = useMethod();
+  const range = muscle === 'cardio' ? undefined : landmarks[muscle];
+  const max = Math.max(range ? range.mavHigh * 1.25 : 1, sets);
+  const at = (n: number) => `${(n / max) * 100}%` as const;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <View style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: c.separator, borderRadius: 10, overflow: 'hidden' }}>
-        <View style={{ flexDirection: 'row', backgroundColor: c.fill }}>{cols.map((col, i) => cell(col.label.toUpperCase(), i, true))}</View>
-        {rows.map((r, ri) => (
-          <View key={ri} style={{ flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.separator, backgroundColor: ri % 2 ? c.background : c.card }}>
-            {r.map((v, i) => cell(v, i))}
-          </View>
-        ))}
+    <View style={{ gap: 6 }} accessible accessibilityLabel={`${MUSCLES[muscle]}: ${fmtNum(sets)} series${range ? `, recomendado de ${range.mavLow} a ${range.mavHigh}` : ''}${status ? `, ${STATUS[status].text}` : ''}`}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '600', flex: 1 }}>{MUSCLES[muscle]}</Text>
+        {status && <Text style={{ color: STATUS[status].color, fontSize: 13, fontWeight: '800' }}>{STATUS[status].text}</Text>}
+        <Text style={{ color: c.text, fontSize: 16, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{fmtNum(sets)}{range && <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '500' }}>  de {range.mavLow}–{range.mavHigh}</Text>}</Text>
       </View>
-    </ScrollView>
+      <View style={{ height: 10, borderRadius: 5, backgroundColor: c.fill, overflow: 'hidden' }}>
+        {range && <View style={{ position: 'absolute', left: at(range.mavLow), width: at(range.mavHigh - range.mavLow), height: 10, backgroundColor: c.separator }} />}
+        <View style={{ width: at(sets), height: 10, borderRadius: 5, backgroundColor: status ? STATUS[status].color : c.accent }} />
+      </View>
+    </View>
   );
 }
 
-const STATUS_COLOR: Record<string, string> = { 'sin datos': '#8A8F98', 'por debajo': '#E5484D', mantenimiento: '#F2A33A', 'óptimo': '#30A46C', alto: '#A66BFF' };
-
-export function HypertrophyView() {
+/** How the muscles are doing over the last weeks: growth estimate and weekly sets of each one. */
+export function MusclesView() {
   const c = useTheme();
   const workouts = useWorkouts();
   const map = useExerciseMap();
-  const r = useMemo(() => hypertrophyReport(workouts, map), [workouts, map]);
-  const [thisWeek] = useState(() => weekStart(Date.now()));
-  const muscles = r.muscles.filter((m) => m.effectiveSets > 0 || m.status !== 'sin datos');
+  const { landmarks } = useMethod();
+  const r = useMemo(() => hypertrophyReport(workouts, map, undefined, undefined, landmarks), [workouts, map, landmarks]);
+  const muscles = r.muscles.filter((m) => m.effectiveSets > 0);
 
   return (
     <>
-      <WeekCoachView start={thisWeek} />
-      <Card style={{ padding: 18, gap: 6 }}>
-        <Txt v="small" style={{ fontWeight: '800' }}>ÍNDICE DE HIPERTROFIA · ÚLTIMAS {r.weeks} SEMANAS</Txt>
+      <Card style={{ padding: 18, gap: 4 }}>
+        <Txt v="small" style={{ fontWeight: '700' }}>Mejora estimada al mes · últimas {r.weeks} semanas</Txt>
         {r.score !== undefined ? (
           <>
             <Text style={{ color: r.score >= 0 ? c.success : c.danger, fontSize: 44, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{pct(r.score)}</Text>
-            <Txt v="secondary">mejora mensual estimada · confianza {r.confidence}</Txt>
+            <Txt v="small">Estimación con confianza {r.confidence}</Txt>
           </>
         ) : (
-          <Txt v="secondary">Aún no hay datos suficientes: hacen falta al menos 4 semanas registrando 3 ejercicios o más. Indicar el RIR de cada serie lo hace más preciso.</Txt>
+          <Txt v="secondary">Sale cuando lleves 4 semanas con al menos 3 ejercicios. Si apuntas el RIR, acierta más.</Txt>
         )}
       </Card>
 
-      <Txt v="section">Series efectivas por semana</Txt>
+      <Txt v="section">Series buenas por semana</Txt>
       {muscles.length === 0 ? (
-        <Empty>Sin series efectivas en este periodo.</Empty>
+        <Empty>Completa series y verás aquí qué músculos van bien y cuáles se quedan cortos.</Empty>
       ) : (
-        <Grid
-          cols={[{ label: 'Músculo', width: 116, align: 'left' }, { label: 'Series/sem', width: 84 }, { label: 'Óptimo', width: 72 }, { label: 'Estado', width: 118, align: 'center' }]}
-          rows={muscles.map((m) => [
-            MUSCLES[m.muscle],
-            fmtNum(Math.round(m.effectiveSets * 10) / 10),
-            `${m.mavLow}–${m.mavHigh}`,
-            <View key="s" style={{ alignSelf: 'center', backgroundColor: STATUS_COLOR[m.status], borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>{m.status.toUpperCase()}</Text>
-            </View>,
-          ])}
-        />
+        <Card style={{ padding: 16, gap: 16 }}>
+          {muscles.map((m) => <MuscleBar key={m.muscle} muscle={m.muscle} sets={Math.round(m.effectiveSets * 10) / 10} status={m.status} />)}
+        </Card>
       )}
 
-      <Txt v="section">Tendencia por ejercicio (1RM estimado)</Txt>
-      {r.exercises.length === 0 ? (
-        <Empty>Necesitas al menos 3 sesiones de un ejercicio en 2 semanas distintas.</Empty>
-      ) : (
-        <Grid
-          cols={[
-            { label: 'Ejercicio', width: 150, align: 'left' },
-            { label: 'Ses.', width: 48 },
-            { label: '1RM ini', width: 70 },
-            { label: '1RM fin', width: 70 },
-            { label: 'Δ', width: 70 },
-            { label: '%/sem', width: 70 },
-            { label: 'Ser.ef/sem', width: 84 },
-          ]}
-          rows={r.exercises.map((e) => [
-            <Tap key="n" onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: e.exerciseId } })}>
-              <Text numberOfLines={2} style={{ color: c.accent, fontSize: 14, fontWeight: '600' }}>{e.name}</Text>
-            </Tap>,
-            String(e.sessions),
-            fmtNum(Math.round(e.e1rmStart * 10) / 10),
-            fmtNum(Math.round(e.e1rmEnd * 10) / 10),
-            <Text key="d" style={{ color: e.changePct >= 0 ? c.success : c.danger, fontSize: 14, fontWeight: '800', textAlign: 'right', fontVariant: ['tabular-nums'] }}>{pct(e.changePct)}</Text>,
-            pct(e.perWeekPct, 2),
-            fmtNum(Math.round(e.effectiveSetsPerWeek * 10) / 10),
-          ])}
-        />
-      )}
-
-      <Card style={{ padding: 16, gap: 6 }}>
-        <Txt v="small" style={{ fontWeight: '800' }}>CÓMO SE CALCULA</Txt>
-        {r.method.map((m) => <Txt key={m} v="secondary" style={{ fontSize: 14 }}>• {m}</Txt>)}
-      </Card>
+      <Details title="Cómo se calcula">
+        {r.method.map((m) => <Txt key={m} v="small">• {m}</Txt>)}
+      </Details>
     </>
   );
 }
@@ -165,45 +123,64 @@ export function RankBar({ info }: { info: RankInfo }) {
   );
 }
 
+/** Every exercise done, the ranked ones first; each opens its history. */
 export function RanksView() {
   const c = useTheme();
   const profile = useProfile();
   const ranks = useRanks();
-  if (!profile)
-    return (
-      <>
-        <BodyWeightCard />
-        <Card style={{ padding: 18, gap: 12 }}>
-          <Txt>Para calcular tus rangos necesito tu peso corporal y sexo: los rangos comparan tu 1RM estimado con tu peso.</Txt>
-          <Button title="Completar perfil" onPress={() => router.push('/settings')} />
-        </Card>
-      </>
-    );
-  if (ranks.length === 0)
-    return (
-      <>
-        <BodyWeightCard />
-        <Empty>Registra series con peso en ejercicios básicos (press, sentadilla, remo, jalón…) para obtener rangos.</Empty>
-      </>
-    );
+  const workouts = useWorkouts();
+  const map = useExerciseMap();
+  const trend = useMemo(() => new Map(hypertrophyReport(workouts, map).exercises.map((e) => [e.exerciseId, e.changePct])), [workouts, map]);
+  // Without a rank (isolation, bands…), most recently trained first.
+  const others = useMemo(() => {
+    const seen = new Map<string, number>();
+    for (const w of workouts) if (w.finishedAt) for (const e of w.exercises) if (e.sets.some((s) => s.done && !s.warmup)) seen.set(e.exerciseId, Math.max(seen.get(e.exerciseId) ?? 0, w.startedAt));
+    for (const r of ranks) seen.delete(r.ex.id);
+    return [...seen.entries()].sort((a, b) => b[1] - a[1]);
+  }, [workouts, ranks]);
+  const open = (id: string) => router.push({ pathname: '/exercise/[id]', params: { id } });
+  const change = (id: string) => {
+    const p = trend.get(id);
+    return p === undefined ? null : <Text accessibilityLabel={`Fuerza ${pct(p)} en las últimas semanas`} style={{ color: p >= 0 ? c.success : c.danger, fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{pct(p)}</Text>;
+  };
+
   return (
     <>
-      <BodyWeightCard />
-      {ranks.map(({ ex, info, hint }, i) => (
-        <Animated.View key={ex.id} entering={FadeInDown.duration(260).delay(i * 35)}>
-          <Tap onPress={() => router.push({ pathname: '/exercise/[id]', params: { id: ex.id } })} scaleTo={0.97} style={{ backgroundColor: c.card, borderRadius: 18, padding: 14, flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-            <RankBadge tier={info.tier} size={48} />
-            <View style={{ flex: 1, gap: 5 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                <Text style={{ color: c.text, fontSize: 16, fontWeight: '700', flex: 1 }} numberOfLines={1}>{ex.name}</Text>
-                <Text style={{ color: TIERS[info.tier].color, fontSize: 13, fontWeight: '900' }}>{TIERS[info.tier].name.toUpperCase()}</Text>
-              </View>
-              <RankBar info={info} />
-              <Text style={{ color: c.textSecondary, fontSize: 13 }}>1RM est. {fmtNum(Math.round(info.e1rm * 10) / 10)} kg · {hint}</Text>
+      {!profile && (
+        <Card style={{ padding: 18, gap: 12 }}>
+          <Txt>Para calcular tus rangos necesito tu peso y tu sexo.</Txt>
+          <Button title="Completar perfil" onPress={() => router.push({ pathname: '/settings', params: { s: 'perfil' } })} />
+        </Card>
+      )}
+      {profile && ranks.length === 0 && <Empty>Haz press, sentadilla, remo o jalón con peso y aparecerán tus rangos.</Empty>}
+      {ranks.map(({ ex, info, hint }) => (
+        <Tap key={ex.id} onPress={() => open(ex.id)} style={{ backgroundColor: c.card, borderRadius: 18, padding: 14, flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          <RankBadge tier={info.tier} size={48} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }} numberOfLines={1}>{ex.name}</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={{ color: c.textSecondary, fontSize: 14, fontWeight: '600' }}>{TIERS[info.tier].name} · {fmtNum(Math.round(info.e1rm * 10) / 10)} kg</Text>
+              {change(ex.id)}
             </View>
-          </Tap>
-        </Animated.View>
+            <RankBar info={info} />
+            <Text style={{ color: c.textSecondary, fontSize: 13 }}>{hint}</Text>
+          </View>
+        </Tap>
       ))}
+      {others.length > 0 && (
+        <>
+          <Txt v="section">Sin rango</Txt>
+          <Card>
+            {others.map(([id, last], i) => (
+              <Row key={id} title={map[id]?.name ?? 'Ejercicio eliminado'} subtitle={`Último: ${fmtDate(last)}`} right={change(id) ?? undefined} onPress={() => open(id)} last={i === others.length - 1} />
+            ))}
+          </Card>
+        </>
+      )}
+      <Details title="Qué significan los números">
+        <Txt v="small">Los kg son tu 1RM estimado: lo que levantarías a una sola repetición. El porcentaje es cuánto ha cambiado en las últimas semanas. El rango compara ese 1RM con tu peso corporal.</Txt>
+      </Details>
+      <Button title="Explorar todos los ejercicios" kind="tinted" onPress={() => router.push('/picker')} />
     </>
   );
 }

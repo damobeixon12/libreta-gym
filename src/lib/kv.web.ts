@@ -7,3 +7,11 @@ export const copies = {
   write: (name: string, text: string) => localStorage.setItem(DIR + name, text),
   remove: (name: string) => localStorage.removeItem(DIR + name),
 };
+
+const album = new Map<string, string>(); // the browser preview forgets them on reload
+export const photoFiles = {
+  names: () => [...album.keys()],
+  uri: (name: string) => album.get(name) ?? '',
+  add: async (name: string, from: string) => void album.set(name, from),
+  remove: (name: string) => void album.delete(name),
+};

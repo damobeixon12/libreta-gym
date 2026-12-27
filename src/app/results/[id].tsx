@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -83,7 +83,7 @@ export default function Results() {
           <Text style={{ color: c.text, fontSize: 30, fontWeight: '900' }}>{fresh ? `Toma${name ? `, ${name}` : ''}: estos son tus resultados` : 'Resultados de la sesión'}</Text>
         </Animated.View>
 
-        <Animated.View entering={ZoomIn.delay(150).springify().damping(12)} style={{ alignItems: 'center', gap: 6 }}>
+        <Animated.View entering={FadeIn.delay(150).duration(180)} style={{ alignItems: 'center', gap: 6 }}>
           <View style={{ width: 170, height: 170, alignItems: 'center', justifyContent: 'center' }}>
             <Svg width={170} height={170} style={{ position: 'absolute' }}>
               <Circle cx={85} cy={85} r={R} stroke={c.fill} strokeWidth={14} fill="none" />

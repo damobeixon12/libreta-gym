@@ -3,12 +3,13 @@ import { useMemo, useState } from 'react';
 import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import Animated, { ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { toast } from '@/components/intro';
 import { hasData } from '@/components/set-table';
 import { buzz } from '@/components/tap';
 import { Button, Chip, Input, Txt } from '@/components/ui';
+import { inMatrix, MATRIX } from '@/data/matrix';
 import { useTheme } from '@/hooks/use-theme';
 import { EQUIPMENT, groupLabels, MUSCLES } from '@/lib/labels';
 import { searchExercises } from '@/lib/search';
@@ -33,6 +34,7 @@ export default function Picker() {
   const [muscle, setMuscle] = useState<Muscle>();
   const [equip, setEquip] = useState<Equipment>();
   const [favOnly, setFavOnly] = useState(false);
+  const [matrixOnly, setMatrixOnly] = useState(false);
   const [dayOnly, setDayOnly] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const multi = (!!wid && !replace) || !!rid;
@@ -41,11 +43,11 @@ export default function Picker() {
   const { list, via } = useMemo(() => {
     const fav = new Set(favorites);
     const pool = Object.values(map)
-      .filter((e) => !e.archived && (!dayOnly || dayMuscles.length === 0 || e.muscles.some((m) => dayMuscles.includes(m))) && (!muscle || e.muscles.includes(muscle)) && (!equip || e.equipment === equip) && (!favOnly || fav.has(e.id)))
+      .filter((e) => !e.archived && (!dayOnly || dayMuscles.length === 0 || e.muscles.some((m) => dayMuscles.includes(m))) && (!muscle || e.muscles.includes(muscle)) && (!equip || e.equipment === equip) && (!favOnly || fav.has(e.id)) && (!matrixOnly || inMatrix(e)))
       .sort((a, b) => Number(fav.has(b.id)) - Number(fav.has(a.id)) || a.name.localeCompare(b.name, 'es'));
     const hits = searchExercises(pool, q);
     return { list: hits.map((h) => h.ex), via: new Map(hits.map((h) => [h.ex.id, h.via])) };
-  }, [map, q, muscle, equip, favOnly, favorites, dayOnly, dayMuscles]);
+  }, [map, q, muscle, equip, favOnly, matrixOnly, favorites, dayOnly, dayMuscles]);
 
   const commit = (ids: string[]) => {
     if (wid && replace) {
@@ -99,10 +101,11 @@ export default function Picker() {
         }}
       />
       <View style={{ padding: 16, paddingBottom: 8, gap: 10 }}>
-        <Input value={q} onChangeText={setQ} placeholder="Buscar: press militar, peck deck, jalón…" autoCorrect={false} clearButtonMode="while-editing" />
+        <Input value={q} onChangeText={setQ} placeholder="Buscar: press militar, peck deck, Matrix…" autoCorrect={false} clearButtonMode="while-editing" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
           {dayMuscles.length > 0 && <Chip label={`Hoy: ${groupLabels(dayMuscles).join(' · ') || 'grupos del día'}`} on={dayOnly} onPress={() => setDayOnly(!dayOnly)} />}
           <Chip label="★ Favoritos" on={favOnly} onPress={() => setFavOnly(!favOnly)} />
+          <Chip label="Matrix" on={matrixOnly} onPress={() => setMatrixOnly(!matrixOnly)} />
           {(Object.keys(EQUIPMENT) as Equipment[]).map((k) => (
             <Chip key={k} label={EQUIPMENT[k]} on={equip === k} onPress={() => setEquip(equip === k ? undefined : k)} />
           ))}
@@ -133,10 +136,10 @@ export default function Picker() {
               <View style={{ flex: 1, paddingVertical: 8 }}>
                 <Txt>{e.name}{e.custom ? ' (propio)' : ''}</Txt>
                 {via.get(e.id) ? <Txt v="small" style={{ color: c.accent, fontWeight: '700' }}>«{via.get(e.id)}» se llama técnicamente así ↑</Txt> : null}
-                <Txt v="small">{e.muscles.map((m) => MUSCLES[m]).join(', ')} · {EQUIPMENT[e.equipment]}{e.en ? ` · ${e.en}` : ''}</Txt>
+                <Txt v="small" numberOfLines={2}>{e.muscles.map((m) => MUSCLES[m]).join(', ')} · {EQUIPMENT[e.equipment]}{matrixOnly && MATRIX[e.id] ? ` · ${MATRIX[e.id].map((m) => m.slice(7)).join(', ')}` : e.en ? ` · ${e.en}` : ''}</Txt>
               </View>
               {sel && (
-                <Animated.View entering={ZoomIn.springify().damping(10)} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+                <Animated.View entering={FadeIn.duration(180)} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
                   <Text style={{ color: c.onAccent, fontSize: 15, fontWeight: '900' }}>{picked.indexOf(e.id) + 1}</Text>
                 </Animated.View>
               )}

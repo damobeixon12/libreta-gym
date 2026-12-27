@@ -1,4 +1,5 @@
-import { type ReactNode } from 'react';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { type ReactNode, type Ref, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -6,7 +7,7 @@ import {
   TextInput,
   View,
   type PressableProps,
-  type ScrollViewProps,
+  type ScrollViewInstance, type ScrollViewProps,
   type TextInputProps,
   type TextProps,
   type ViewStyle,
@@ -18,7 +19,28 @@ import { Tap } from '@/components/tap';
 
 import { useTheme } from '@/hooks/use-theme';
 
-export function Screen({ children, ...p }: ScrollViewProps & { children: ReactNode }) {
+type SymbolName = Exclude<SymbolViewProps['name'], string>;
+/** System icon: SF Symbols on iOS, Material Symbols elsewhere. */
+export function Icon({ ios, md, size = 22, color }: { ios: SymbolName['ios']; md: SymbolName['android']; size?: number; color: string }) {
+  return <SymbolView name={{ ios, android: md, web: md }} size={size} tintColor={color} />;
+}
+
+/** Long explanations stay folded until asked for. */
+export function Details({ title, children }: { title: string; children: ReactNode }) {
+  const c = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 8 }}>
+      <Tap onPress={() => setOpen(!open)} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Icon ios="info.circle" md="info" size={18} color={c.accent} />
+        <Text style={{ color: c.accent, fontSize: 14, fontWeight: '600' }}>{title}</Text>
+      </Tap>
+      {open && children}
+    </View>
+  );
+}
+
+export function Screen({ children, ...p }: ScrollViewProps & { children: ReactNode; ref?: Ref<ScrollViewInstance> }) {
   const c = useTheme();
   return (
     <ScrollView
@@ -76,6 +98,7 @@ export function Row({
   title,
   subtitle,
   right,
+  icon,
   onPress,
   onLongPress,
   last,
@@ -84,6 +107,7 @@ export function Row({
   title: string;
   subtitle?: string;
   right?: ReactNode;
+  icon?: ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
   last?: boolean;
@@ -95,14 +119,14 @@ export function Row({
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={!onPress && !onLongPress}
-      scaleTo={0.98}
       style={{ minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      {icon}
       <View style={{ flex: 1 }}>
         <Txt style={danger ? { color: c.danger } : undefined}>{title}</Txt>
         {subtitle ? <Txt v="small" style={{ marginTop: 2 }}>{subtitle}</Txt> : null}
       </View>
       {right ?? (onPress ? <Txt v="secondary">›</Txt> : null)}
-      {!last && <View style={{ position: 'absolute', left: 16, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: c.separator }} />}
+      {!last && <View style={{ position: 'absolute', left: icon ? 62 : 16, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: c.separator }} />}
     </Tap>
   );
 }
